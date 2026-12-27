@@ -723,7 +723,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     queryClient.invalidateQueries({ queryKey: queryKeys.events }),
                     queryClient.invalidateQueries({ queryKey: queryKeys.oauthStatus }),
                 ]);
-            } else {
+            } else if ('error' in result) {
                 console.error('Google Auth Error:', result.error);
             }
         } catch (e) {

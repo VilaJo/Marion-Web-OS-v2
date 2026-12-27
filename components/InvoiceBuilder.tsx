@@ -20,6 +20,33 @@ import {
 declare const confetti: any;
 
 // ---------------------------------------------------------------------------
+// Bank accounts — defined outside component so the object reference is stable
+// across renders (prevents the QR useEffect from firing on every re-render).
+// ---------------------------------------------------------------------------
+const BANK_ACCOUNTS = [
+    {
+        id: 'main',
+        label: 'Compte Principal (Suisse)',
+        bankName: 'Banque Suisse',
+        iban: 'CH91 0020 6206 7850 8040 G',
+        beneficiary: 'Marion Kindynis',
+        address: '4A chemin du Port, 1246 Corsier',
+        currency: 'CHF'
+    },
+    {
+        id: 'revolut',
+        label: 'Revolut (EUR)',
+        bankName: 'Revolut Bank UAB',
+        iban: 'LT35 3250 0771 7520 9958',
+        bic: 'REVOLT21',
+        correspondentBic: 'CHASDEFX',
+        beneficiary: 'Marion Kindynis',
+        address: 'Konstitucijos ave. 21B, 08130, Vilnius, Lithuania',
+        currency: 'EUR'
+    }
+];
+
+// ---------------------------------------------------------------------------
 // Address parsing helpers — used to fill the Swiss QR debtor/creditor blocks
 // from free-form text (clients can enter addresses any way they want).
 // ---------------------------------------------------------------------------
@@ -149,6 +176,8 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
     const [qrImage, setQrImage] = useState<string | null>(null);
     /** Set when /api/v1/generate-qr fails (e.g. missing Python package `segno`). */
     const [qrError, setQrError] = useState<string | null>(null);
+    const [qrRetryTick, setQrRetryTick] = useState(0);
+    const [qrWarning, setQrWarning] = useState<string | null>(null);
 
     // Time Tracking State
     const [pendingLogs, setPendingLogs] = useState<any[]>([]);
@@ -244,29 +273,6 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
         setShowTemplateMenu(false);
     };
 
-    // Bank Accounts (Updated with correct IBAN from PDF)
-    const BANK_ACCOUNTS = [
-        {
-            id: 'main',
-            label: 'Compte Principal (Suisse)',
-            bankName: 'Banque Suisse',
-            iban: 'CH91 0020 6206 7850 8040 G',
-            beneficiary: 'Marion Kindynis',
-            address: '4A chemin du Port, 1246 Corsier',
-            currency: 'CHF'
-        },
-        {
-            id: 'revolut',
-            label: 'Revolut (EUR)',
-            bankName: 'Revolut Bank UAB',
-            iban: 'LT35 3250 0771 7520 9958',
-            bic: 'REVOLT21',
-            correspondentBic: 'CHASDEFX',
-            beneficiary: 'Marion Kindynis',
-            address: 'Konstitucijos ave. 21B, 08130, Vilnius, Lithuania',
-            currency: 'EUR'
-        }
-    ];
     const [selectedBankId, setSelectedBankId] = useState('main');
     const activeBank = BANK_ACCOUNTS.find(b => b.id === selectedBankId) || BANK_ACCOUNTS[0];
     const activeProject = allProjects.find(p => p.id === selectedProjectId) || project;
@@ -373,41 +379,74 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
     };
 
     // --- QR Code Fetching ---
+    // Key robustness points:
+    // 1) Never rely on offline mutation queue (POST /generate-qr must hit the server).
+    // 2) Always reconcile reference mode with IBAN via chooseReferenceMode; empty ref → NON.
+    // 3) Surface auth/network/API errors visibly; retry on "online" + manual button.
+    // 4) Debounce 400ms with AbortController so rapid edits don't leave a blank QR.
     useEffect(() => {
         if (activeBank.id !== 'main' || (currentInvoice.currency !== 'CHF' && currentInvoice.currency !== 'EUR' && currentInvoice.currency !== '€')) {
             setQrImage(null);
             setQrError(null);
+            setQrWarning(null);
             return;
         }
+
+        const controller = new AbortController();
+        let cancelled = false;
 
         const fetchQR = async () => {
             setQrError(null);
             try {
-                // ---- Debtor (client) parsing -----------------------------------
-                // Accept multi-line addresses ("Rue X 1\n1234 Ville\nPays"),
-                // single-line ("Rue X 1, 1234 Ville, Pays") and missing pieces.
                 const debtor = parseAddress(currentInvoice.clientAddress || '');
-
-                // ---- Creditor (Marion) parsing ---------------------------------
-                // senderAddress is something like "4A chemin du Port • 1246 • Corsier"
-                // or any free text. We split on bullets first, fallback to comma/newline.
                 const creditor = parseSenderAddress(senderAddress);
 
-                // ---- Référence QR-bill v2.0 ----------------------------------
-                // QR-IBAN ⇒ QRR (27 digits, mod10 récursif).
-                // IBAN normal ⇒ SCOR (Creditor Reference RF, ISO 11649) si possible,
-                //               sinon NON (message libre seul).
-                const ibanRaw = activeBank.iban.replace(/\s/g, '');
-                const refMode: QrReferenceMode = currentInvoice.qr?.referenceType
-                    ?? chooseReferenceMode(ibanRaw, isQrIban(ibanRaw) ? 'QRR' : 'SCOR');
+                // Safe IBAN: validate, otherwise fall back to the hardcoded Swiss account
+                // so the QR still renders (with a visible warning).
+                let ibanRaw = (activeBank.iban || '').replace(/\s/g, '').toUpperCase();
+                let ibanWarn: string | null = null;
+                if (!ibanRaw || !isValidIban(ibanRaw)) {
+                    ibanRaw = BANK_ACCOUNTS[0].iban.replace(/\s/g, '').toUpperCase();
+                    ibanWarn = t.qrIbanWarning;
+                }
+
+                // Always run chooseReferenceMode — never trust a stored QRR on a normal IBAN.
+                const preferred: QrReferenceMode =
+                    currentInvoice.qr?.referenceType
+                    ?? (isQrIban(ibanRaw) ? 'QRR' : 'SCOR');
+                let refMode: QrReferenceMode = chooseReferenceMode(ibanRaw, preferred);
                 let refValue: string | undefined = currentInvoice.qr?.reference;
+
                 if (!refValue || refValue.trim() === '') {
                     try {
-                        refValue = generateReferenceForMode(refMode, currentInvoice.number);
+                        refValue = generateReferenceForMode(refMode, currentInvoice.number || '');
                     } catch {
                         refValue = undefined;
                     }
                 }
+
+                // Empty / invalid ref → NON for normal IBANs (always works).
+                // QR-IBAN still needs QRR; rebuild from a safe seed if needed.
+                if (refMode !== 'NON' && !refValue) {
+                    if (isQrIban(ibanRaw)) {
+                        refMode = 'QRR';
+                        try {
+                            refValue = generateReferenceForMode('QRR', currentInvoice.number || '0');
+                        } catch {
+                            refValue = generateReferenceForMode('QRR', '0');
+                        }
+                    } else {
+                        refMode = 'NON';
+                        refValue = undefined;
+                    }
+                }
+                if (refMode === 'NON') {
+                    refValue = undefined;
+                }
+
+                const creditorStreet = creditor.street || '4A chemin du Port';
+                const creditorZip = creditor.zip || '1246';
+                const creditorCity = creditor.city || 'Corsier';
 
                 const payload = {
                     amount: calculateTotal(),
@@ -415,12 +454,12 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
                     iban: ibanRaw,
                     reference_type: refMode,
                     reference: refValue || '',
-                    message: `${t.invoice} ${currentInvoice.number}`,
+                    message: `${t.invoice} ${currentInvoice.number || ''}`.trim().slice(0, 140),
                     creditor: {
                         name: senderName || activeBank.beneficiary || 'Marion Kindynis',
-                        address: creditor.street,
-                        zip: creditor.zip,
-                        city: creditor.city,
+                        address: creditorStreet,
+                        zip: creditorZip,
+                        city: creditorCity,
                         country: creditor.country || 'CH',
                     },
                     debtor: {
@@ -432,45 +471,93 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
                     },
                 };
 
+                // offlineQueue: false — critical: Safari often reports navigator.onLine=false
+                // while Marion localhost is fine; queueing this POST returned a fake
+                // {success:true} without image and the QR never appeared (no server hit).
                 const res = await apiFetch('/api/v1/generate-qr', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify(payload),
+                    signal: controller.signal,
+                    offlineQueue: false,
                 });
-                let data: { success?: boolean; image?: string; error?: string } = {};
+                if (cancelled) return;
+
+                let data: { success?: boolean; image?: string; error?: string; queued?: boolean; warning?: string; code?: string } = {};
                 try {
                     data = await res.json();
                 } catch {
+                    if (!cancelled) {
+                        setQrImage(null);
+                        setQrError(t.qrLoadError);
+                        setQrWarning(ibanWarn);
+                    }
+                    return;
+                }
+                if (cancelled) return;
+
+                if (data.queued) {
                     setQrImage(null);
-                    setQrError(t.qrLoadError);
+                    setQrError(t.qrOfflineError);
+                    setQrWarning(ibanWarn);
+                    return;
+                }
+                if (res.status === 401) {
+                    setQrImage(null);
+                    setQrError(t.qrAuthError);
+                    setQrWarning(ibanWarn);
                     return;
                 }
                 if (!res.ok || !data.success || !data.image) {
                     setQrImage(null);
                     const apiErr = (data.error || '').trim();
-                    const segnoMissing =
-                        apiErr.toLowerCase().includes('segno');
+                    const segnoMissing = apiErr.toLowerCase().includes('segno');
                     setQrError(
                         segnoMissing
                             ? `${t.qrLoadError} ${t.qrSegnoMissingHint}`
                             : `${t.qrLoadError}${apiErr ? ` (${apiErr})` : ''}`
                     );
+                    setQrWarning(ibanWarn);
                     return;
                 }
                 setQrImage(data.image);
                 setQrError(null);
+                setQrWarning(ibanWarn || data.warning || null);
             } catch (e) {
+                if (cancelled || (e instanceof DOMException && e.name === 'AbortError')) return;
                 console.error('Failed to fetch QR', e);
                 setQrImage(null);
-                setQrError(t.qrLoadError);
+                setQrError(t.qrOfflineError);
             }
         };
 
-        const timeout = setTimeout(fetchQR, 800);
-        return () => clearTimeout(timeout);
+        const timeout = setTimeout(fetchQR, 400);
+        return () => {
+            cancelled = true;
+            controller.abort();
+            clearTimeout(timeout);
+        };
 
-    }, [calculateTotal(), currentInvoice.currency, selectedBankId, currentInvoice.clientAddress, currentInvoice.clientDisplayName, activeBank, senderAddress, senderName, lang]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        calculateTotal(),
+        currentInvoice.currency,
+        currentInvoice.number,
+        selectedBankId,
+        currentInvoice.clientAddress,
+        currentInvoice.clientDisplayName,
+        senderAddress,
+        senderName,
+        lang,
+        qrRetryTick,
+    ]);
 
+    // Retry QR generation when the browser reports connectivity again
+    useEffect(() => {
+        const onOnline = () => setQrRetryTick((n) => n + 1);
+        window.addEventListener('online', onOnline);
+        return () => window.removeEventListener('online', onOnline);
+    }, []);
     // --- Actions ---
     const updateField = (field: keyof Invoice, value: any) => setCurrentInvoice(prev => ({ ...prev, [field]: value }));
 
@@ -1231,15 +1318,27 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
                                                 {qrImage ? (
                                                     <img src={qrImage} alt="Swiss QR" className="w-full h-full object-contain" />
                                                 ) : (
-                                                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center pointer-events-none">
+                                                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-1.5 text-center">
                                                         {qrError ? (
-                                                            <span className="text-[7px] leading-tight text-red-600 print:text-[6px]">{qrError}</span>
+                                                            <>
+                                                                <span className="text-[8px] leading-snug text-red-600 font-medium print:text-[6px]">{qrError}</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setQrRetryTick((n) => n + 1)}
+                                                                    className="text-[8px] underline text-slate-600 hover:text-slate-900 print:hidden pointer-events-auto"
+                                                                >
+                                                                    {t.qrRetry}
+                                                                </button>
+                                                            </>
                                                         ) : (
-                                                            <span className="text-xs text-gray-400">{t.qrPending}</span>
+                                                            <span className="text-xs text-gray-400 pointer-events-none">{t.qrPending}</span>
                                                         )}
                                                     </div>
                                                 )}
                                             </div>
+                                            {(qrWarning && qrImage) && (
+                                                <p className="text-[8px] text-amber-700 mb-2 leading-tight print:hidden">{qrWarning}</p>
+                                            )}
                                             <div className="mt-4">
                                                 <p className="font-bold mb-1">{t.amount}</p>
                                                 <div className="flex gap-2 font-bold text-base">

@@ -156,7 +156,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                     queryClient.invalidateQueries({ queryKey: queryKeys.events }),
                     queryClient.invalidateQueries({ queryKey: queryKeys.oauthStatus }),
                 ]);
-            } else {
+            } else if ('error' in result) {
                 setGoogleConnectError(result.error);
             }
         } catch (err: any) {

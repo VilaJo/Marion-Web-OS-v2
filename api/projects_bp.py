@@ -84,6 +84,7 @@ def scan_projects():
                     "portalSettings": data.get('portalSettings'),
                     "portalComments": data.get('portalComments'),
                     "meetingReports": data.get('meetingReports', []),
+                    "links": data.get('links'),
                     "archiveCategory": None,
                 }
 

@@ -29,6 +29,7 @@ from database.db import (
 from api.shared import (
     DESKTOP_PATH, AUTH_FILE, init_db_structure,
     set_current_password as _sync_shared_password,
+    is_local_request,
 )
 
 # ---------------------------------------------------------------------------
@@ -146,6 +147,23 @@ app.register_blueprint(settings_bp)    # /api/v1/settings/*
 current_password = None
 
 
+# First path segment of the admin portal routes. Anything else is a client share token.
+PORTAL_ADMIN_SEGMENTS = {
+    'deliverable', 'deliverables', 'update', 'updates',
+    'comment', 'comments', 'client-files', 'unseen',
+    'document', 'documents', 'tunnel-status',
+}
+
+
+def _is_client_portal_path(path):
+    """/api/v1/portal/<token>/... — uses its own PIN auth, not Marion's session."""
+    prefix = '/api/v1/portal/'
+    if not path.startswith(prefix):
+        return False
+    first = path[len(prefix):].strip('/').split('/')[0]
+    return bool(first) and first not in PORTAL_ADMIN_SEGMENTS
+
+
 @app.before_request
 def require_auth():
     """Verify the session token on every API request."""
@@ -167,22 +185,15 @@ def require_auth():
         '/api/v1/version',
     ]
 
-    # Portal public endpoints: /api/v1/portal/<token>/auth, /api/v1/portal/<token>/check, etc.
-    # These use their own PIN-based auth, not Marion session auth.
-    if request.path.startswith('/api/v1/portal/'):
-        # Extract the segment after /api/v1/portal/
-        parts = request.path[len('/api/v1/portal/'):].strip('/').split('/')
-        # Public routes have a token (long alphanumeric string) as first segment
-        # Admin routes have known keywords: deliverable, deliverables, update, updates,
-        #   comment, comments, client-files, unseen, document, documents
-        admin_keywords = {
-            'deliverable', 'deliverables', 'update', 'updates',
-            'comment', 'comments', 'client-files', 'unseen',
-            'document', 'documents',
-        }
-        if parts and parts[0] not in admin_keywords:
-            # This is a public portal route (token-based)
-            return None
+    if _is_client_portal_path(request.path):
+        return None
+
+    # The public tunnel forwards the whole server. On a normal install (bound to
+    # loopback) only the client portal and the page files may be reached through it.
+    is_api = request.path.startswith('/api/')
+    local = is_local_request()
+    if is_api and not local and cfg.HOST in ('127.0.0.1', 'localhost', '::1'):
+        return jsonify({"error": "Accès réservé au Mac de Marion.", "code": "LOCAL_ONLY"}), 403
 
     if any(request.path.startswith(p) for p in public_prefixes):
         return None
@@ -192,7 +203,7 @@ def require_auth():
         '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico',
         '.css', '.js', '.woff', '.woff2', '.ttf', '.eot', '.map',
     )
-    if request.path.endswith(static_ext):
+    if not is_api and request.path.endswith(static_ext):
         return None
     if request.path.startswith('/.dist') or request.path.startswith('/assets'):
         return None
@@ -205,9 +216,11 @@ def require_auth():
     if request.path == '/' or not request.path.startswith('/api/v1/'):
         return None
 
-    # Auth not yet configured → allow
+    # Auth not yet configured → allow, on this machine only
     if not AUTH_FILE.exists():
-        return None
+        if local:
+            return None
+        return jsonify({"error": "Non configure", "code": "NOT_CONFIGURED"}), 401
 
     # Validate session token (header or query param for img/download requests)
     token = request.headers.get('X-Marion-Token') or request.args.get('X-Marion-Token')

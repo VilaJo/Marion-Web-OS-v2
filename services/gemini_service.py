@@ -795,7 +795,7 @@ def analyze_finances_tool():
             if status == 'Paid':
                 total_paid += amount
                 by_client[client]['paid'] += amount
-            elif status in ['Pending', 'Draft', 'Partial']:
+            elif status in ['Sent', 'Pending', 'Draft', 'Partial']:
                 total_pending += amount
                 by_client[client]['pending'] += amount
                 inv_date = inv.get('date', '')
@@ -957,7 +957,7 @@ def update_invoice_status_tool(client_name: str, invoice_number: str = None, new
                     target_inv = inv
                     break
         else:
-            pending = [i for i in invoices if i.get('status') in ('Pending', 'Draft')]
+            pending = [i for i in invoices if i.get('status') in ('Sent', 'Pending', 'Draft', 'Partial')]
             if pending:
                 target_inv = pending[0]
 

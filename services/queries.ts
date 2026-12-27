@@ -584,6 +584,8 @@ function mapFolderToProject(folder: any): Project {
         portalSettings: folder.portalSettings,
         portalComments: folder.portalComments,
         meetingReports: folder.meetingReports || [],
+        links: folder.links || undefined,
+        logoTransform: folder.logoTransform || undefined,
     } as Project;
 }
 
@@ -645,6 +647,7 @@ export function useSaveProject() {
     const queryClient = useQueryClient();
     
     return useMutation({
+        mutationKey: ['save-project'],
         mutationFn: async ({ project }: { project: Project; oldId?: string }) => {
             const res = await apiFetch('/api/v1/projects/save', {
                 method: 'POST',
@@ -679,7 +682,11 @@ export function useSaveProject() {
             }
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+            // Refetch only after the LAST in-flight save: an earlier scan could return stale
+            // disk state and visually undo a Kanban move that is still being written.
+            if (queryClient.isMutating({ mutationKey: ['save-project'] }) === 1) {
+                queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+            }
         },
     });
 }

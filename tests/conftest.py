@@ -11,6 +11,10 @@ import pytest
 os.environ['FLASK_ENV'] = 'testing'
 os.environ['ENV'] = 'testing'
 
+# Never touch the real client database: without this, DATA_PATH resolves to the
+# "Eonora Tech OS Database" folder on the Desktop.
+os.environ['DATA_PATH'] = tempfile.mkdtemp(prefix='eonora-tests-')
+
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

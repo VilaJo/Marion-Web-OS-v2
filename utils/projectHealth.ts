@@ -6,6 +6,7 @@
 
 import { Project, ProjectStatus } from '../types';
 import { invoiceEffectiveAmount } from '../utils';
+import { isUnpaidInvoice } from './invoiceEngine';
 
 /** Couleurs dossier = rail sidebar Dashboard / Roadmap */
 export const FOLDER_STATUS_COLOR: Record<ProjectStatus, string> = {
@@ -33,7 +34,7 @@ export const getFolderStatusAvatar = (status: ProjectStatus): string =>
 
 export const getProjectHealth = (project: Project): 'good' | 'warning' | 'danger' => {
     const overdueInvoices = project.invoices.filter(i =>
-        i.status === 'Pending' && i.dueDate && new Date(i.dueDate) < new Date()
+        isUnpaidInvoice(i) && i.status !== 'Draft' && i.dueDate && new Date(i.dueDate) < new Date()
     ).length;
     const pendingTasks = project.tasks.filter(t => !t.completed).length;
     const hasOverdueTasks = project.tasks.some(t =>
@@ -41,16 +42,13 @@ export const getProjectHealth = (project: Project): 'good' | 'warning' | 'danger
     );
 
     if (overdueInvoices > 0 || hasOverdueTasks) return 'danger';
-    if (pendingTasks > 10 || project.invoices.some(i => i.status === 'Pending')) return 'warning';
+    if (pendingTasks > 10 || project.invoices.some(i => isUnpaidInvoice(i) && i.status !== 'Draft')) return 'warning';
     return 'good';
 };
 
 export const getPendingAmount = (project: Project): number => {
     return project.invoices
-        .filter(i =>
-            i.type === 'Invoice' &&
-            (i.status === 'Pending' || i.status === 'Partial' || i.status === 'Draft'),
-        )
+        .filter(isUnpaidInvoice)
         .reduce((sum, inv) => {
             const eff = invoiceEffectiveAmount(inv);
             const paid = inv.payments?.reduce((p, pay) => p + pay.amount, 0) || 0;

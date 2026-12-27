@@ -34,8 +34,14 @@ describe('apiFetch', () => {
         vi.resetModules();
         sessionStorage.clear();
         mockFetch.mockReset();
+        mockFetch.mockResolvedValue(new Response(JSON.stringify({ version: 'test' }), { status: 200 }));
+        Object.defineProperty(globalThis, 'navigator', {
+            configurable: true,
+            value: { onLine: true },
+        });
         const mod = await import('../../services/api');
         apiFetch = mod.apiFetch;
+        mockFetch.mockClear(); // drop version probes fired on import
     });
 
     it('adds X-Marion-Token header when token exists', async () => {
@@ -78,5 +84,45 @@ describe('apiFetch', () => {
         const [, opts] = mockFetch.mock.calls[0];
         expect(opts.method).toBe('POST');
         expect(opts.body).toBe('{"key":"value"}');
+    });
+
+    it('still fetches generate-qr when navigator.onLine is false (never offline-queues QR)', async () => {
+        Object.defineProperty(globalThis, 'navigator', {
+            configurable: true,
+            value: { onLine: false },
+        });
+        mockFetch.mockReset();
+        mockFetch.mockImplementation(async (url: string) => {
+            if (String(url).includes('/api/v1/version')) {
+                return new Response(JSON.stringify({ version: 'test' }), { status: 200 });
+            }
+            return new Response(
+                JSON.stringify({ success: true, image: 'data:image/png;base64,abc' }),
+                { status: 200 }
+            );
+        });
+
+        const res = await apiFetch('/api/v1/generate-qr', {
+            method: 'POST',
+            body: JSON.stringify({
+                iban: 'CH910020620678508040G',
+                amount: 1,
+                currency: 'CHF',
+                reference_type: 'NON',
+            }),
+            offlineQueue: false,
+        });
+        const data = await res.json();
+
+        const qrCalls = mockFetch.mock.calls.filter(([url]) => String(url).includes('/api/v1/generate-qr'));
+        expect(qrCalls.length).toBe(1);
+        expect(qrCalls[0][1].method).toBe('POST');
+        expect(data.image).toBeTruthy();
+        expect(data.queued).toBeUndefined();
+
+        Object.defineProperty(globalThis, 'navigator', {
+            configurable: true,
+            value: { onLine: true },
+        });
     });
 });

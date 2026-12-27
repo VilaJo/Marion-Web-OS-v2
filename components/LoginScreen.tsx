@@ -390,7 +390,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
                             <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full border border-slate-200 dark:border-slate-700 shadow-2xl">
                                 <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-                                    Tape <strong>RESET</strong> puis valide. Tes dossiers clients restent intacts.
+                                    Tape <strong>RESET</strong> puis valide. Tes dossiers clients restent intacts, mais les identifiants enregistrés dans les coffres-forts ne seront plus lisibles.
                                 </p>
                                 <input
                                     type="text"

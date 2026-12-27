@@ -8,6 +8,7 @@ import { useProjectStore, useUIStore } from '../stores';
 import { useProjects } from '../services/queries';
 import { Project, CalendarEvent, Task, Invoice } from '../types';
 import { formatCurrency } from '../utils';
+import { isUnpaidInvoice } from '../utils/invoiceEngine';
 import { Calendar, AlertTriangle, CheckSquare, FileText, ChevronRight, Sun, Bot, Sparkles, Mail, MessageCircle } from 'lucide-react';
 
 function startOfDay(d: Date): Date {
@@ -70,8 +71,7 @@ export const TodayPage: React.FC = () => {
         const limit = addDays(today, 3);
         for (const p of projects) {
             for (const inv of p.invoices) {
-                if (inv.type !== 'Invoice') continue;
-                if (inv.status === 'Paid') continue;
+                if (!isUnpaidInvoice(inv)) continue;
                 if (!inv.dueDate) continue;
                 const due = startOfDay(new Date(inv.dueDate + 'T12:00:00'));
                 if (due <= limit) rows.push({ invoice: inv, project: p });
@@ -95,7 +95,7 @@ export const TodayPage: React.FC = () => {
             let invoiceDue = 0;
             for (const p of projects) {
                 for (const inv of p.invoices) {
-                    if (inv.type !== 'Invoice' || inv.status === 'Paid' || !inv.dueDate) continue;
+                    if (!isUnpaidInvoice(inv) || !inv.dueDate) continue;
                     if (inv.dueDate === iso) invoiceDue += 1;
                 }
             }

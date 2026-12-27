@@ -2318,7 +2318,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                                                                     queryClient.invalidateQueries({ queryKey: queryKeys.events }),
                                                                 ]);
                                                                 onNotify('Google connecté', `Connecté à ${result.email || 'Google'}`, 'success');
-                                                            } else {
+                                                            } else if ('error' in result) {
                                                                 onNotify('Connexion Google', result.error, 'error');
                                                             }
                                                         } catch (err: any) {

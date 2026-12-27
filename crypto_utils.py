@@ -8,6 +8,7 @@ import json
 import base64
 import hashlib
 import secrets
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Any
 
@@ -29,6 +30,7 @@ def generate_salt() -> bytes:
     return secrets.token_bytes(SALT_LENGTH)
 
 
+@lru_cache(maxsize=8)
 def derive_key(password: str, salt: bytes) -> bytes:
     """
     Derive une cle Fernet depuis le mot de passe et le salt.

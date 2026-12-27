@@ -37,7 +37,7 @@ import { useUIStore } from '../stores';
 import { applyRelanceTemplate } from '../utils/relanceTemplates';
 import { upsertStandaloneInvoice, removeStandaloneInvoice } from '../utils/standaloneInvoicesStorage';
 import { RelanceTemplateFields } from './RelanceTemplateFields';
-import { voidInvoice, canHardDelete, restoreInvoice, isArchivedStatus, buildCreditNote } from '../utils/invoiceEngine';
+import { voidInvoice, canHardDelete, restoreInvoice, isArchivedStatus, isUnpaidInvoice, buildCreditNote } from '../utils/invoiceEngine';
 import { requestNextInvoiceNumber } from '../services/invoiceNumbering';
 import {
     computeDso,
@@ -426,7 +426,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
         else if (period === 'month') matchPeriod = date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
         let matchStatus = true;
         if (statusFilter === 'paid') matchStatus = inv.status === 'Paid';
-        if (statusFilter === 'pending') matchStatus = inv.status === 'Pending' || inv.status === 'Draft' || inv.status === 'Partial';
+        if (statusFilter === 'pending') matchStatus = isUnpaidInvoice(inv);
         return matchPeriod && matchStatus;
     });
 
@@ -445,7 +445,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
         .reduce((sum, i) => sum + invoiceEffectiveAmount(i), 0);
 
     const pendingRevenue = filteredInvoices
-        .filter(i => (i.status === 'Pending' || i.status === 'Draft' || i.status === 'Partial') && i.type === 'Invoice')
+        .filter(isUnpaidInvoice)
         .reduce((sum, i) => {
             const eff = invoiceEffectiveAmount(i);
             if (i.status === 'Partial' && i.payments) {
@@ -1384,14 +1384,14 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                 // Expected income: pending invoices due this month
                                 const pendingInvoices = [
                                     ...standaloneInvoices.filter(inv => {
-                                        if (inv.status !== 'Pending') return false;
+                                        if (!isUnpaidInvoice(inv) || inv.status === 'Draft') return false;
                                         const dueDate = inv.dueDate ? new Date(inv.dueDate) : new Date(inv.date);
                                         return dueDate.getMonth() === forecastDate.getMonth() &&
                                                dueDate.getFullYear() === forecastDate.getFullYear();
                                     }),
                                     ...projects.flatMap(p =>
                                         p.invoices.filter(inv => {
-                                        if (inv.status !== 'Pending') return false;
+                                        if (!isUnpaidInvoice(inv) || inv.status === 'Draft') return false;
                                         const dueDate = inv.dueDate ? new Date(inv.dueDate) : new Date(inv.date);
                                         return dueDate.getMonth() === forecastDate.getMonth() && 
                                                dueDate.getFullYear() === forecastDate.getFullYear();
@@ -1430,7 +1430,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                             <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">En attente</p>
                                             <p className="text-xl font-semibold tabular-nums text-slate-800 dark:text-white">
                                                 {formatCurrency(
-                                                    [...standaloneInvoices, ...projects.flatMap(p => p.invoices)].filter(i => i.status === 'Pending' || i.status === 'Draft').reduce((s, i) => s + invoiceEffectiveAmount(i), 0),
+                                                    [...standaloneInvoices, ...projects.flatMap(p => p.invoices)].filter(isUnpaidInvoice).reduce((s, i) => s + invoiceEffectiveAmount(i), 0),
                                                     currency)}
                                             </p>
                                         </div>

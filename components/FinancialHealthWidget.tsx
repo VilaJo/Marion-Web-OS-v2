@@ -3,6 +3,7 @@ import { TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Clock, Sparkles, Pizz
 import { Project, Invoice } from '../types';
 import { Card } from './Shared';
 import { formatCurrency, invoiceEffectiveAmount } from '../utils';
+import { isUnpaidInvoice } from '../utils/invoiceEngine';
 import { useExpenses } from '../services/queries';
 import { useTodoStore, TodoCategory } from '../stores/useTodoStore';
 
@@ -312,7 +313,7 @@ export const FinancialHealthWidget: React.FC<FinancialHealthWidgetProps> = ({
 
     // Pending (Sent but not paid)
     const pendingRevenue = allInvoices
-        .filter(i => (i.status === 'Pending' || i.status === 'Draft' || i.status === 'Partial') && i.type === 'Invoice')
+        .filter(isUnpaidInvoice)
         .reduce((sum, i) => {
             const eff = invoiceEffectiveAmount(i);
             if (i.status === 'Partial' && i.payments) {

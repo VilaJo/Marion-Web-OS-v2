@@ -627,7 +627,7 @@ def chat():
     )
     total_pending = sum(
         sum(i.get('amount', 0) for i in p.get('invoices', [])
-            if i.get('status') in ['Pending', 'Draft', 'Partial'])
+            if i.get('status') in ['Sent', 'Pending', 'Draft', 'Partial'])
         for p in projects
     )
 
@@ -1130,6 +1130,9 @@ def analyze_meeting():
         retention_days = int(data.get("retentionDays") or policy.get("retentionDays") or 30)
         if bool(policy.get("requireConsent", True)) and not consent_accepted:
             return jsonify({"error": "Consentement requis pour analyser la reunion."}), 400
+
+        if not raw_transcription and not audio_bytes:
+            return jsonify({"error": "Transcription manquante"}), 400
 
         # Parse historical meeting context (last N summaries from client)
         meeting_context_raw = data.get("meetingContext") or ""
@@ -1847,20 +1850,28 @@ def generate_qr():
             ref_type_raw = 'NON'
         ref_value = (data.get('reference') or '').strip().replace(' ', '')
 
-        # Cross-check IBAN/QRR consistency (QR-bill v2.0 spec)
+        # Cross-check IBAN/QRR consistency (QR-bill v2.0 spec).
+        # Soft-fallback to NON when the mode is illegal/invalid for a normal IBAN,
+        # so the invoice UI never stays blank on a mismatched frontend payload.
+        warnings = []
         if ref_type_raw == 'QRR' and not is_qr_iban:
-            return jsonify({"error": "QRR requires a QR-IBAN (IID 30000-31999). Use SCOR or NON with this IBAN."}), 400
+            warnings.append("QRR requires a QR-IBAN; fell back to NON.")
+            ref_type_raw = 'NON'
+            ref_value = ''
         if ref_type_raw != 'QRR' and is_qr_iban:
+            # QR-IBAN cannot legally use SCOR/NON — keep hard error (frontend must send QRR).
             return jsonify({"error": "QR-IBAN requires QRR reference type."}), 400
 
-        # Validate structure of the reference
+        # Validate structure of the reference (soft-fallback to NON on bad SCOR/QRR for normal IBAN)
         if ref_type_raw == 'QRR':
             if not (ref_value.isdigit() and len(ref_value) == 27):
                 return jsonify({"error": "QRR reference must be exactly 27 digits."}), 400
         elif ref_type_raw == 'SCOR':
             import re as _re
             if not _re.match(r'^RF\d{2}[A-Z0-9]{1,21}$', ref_value):
-                return jsonify({"error": "SCOR reference must match RF + 2 check digits + 1..21 alphanumeric."}), 400
+                warnings.append("Invalid SCOR reference; fell back to NON.")
+                ref_type_raw = 'NON'
+                ref_value = ''
         elif ref_type_raw == 'NON':
             ref_value = ''  # NON ⇒ champ référence vide
 
@@ -1917,7 +1928,10 @@ def generate_qr():
         qr_img.save(final_buff, format="PNG")
         final_buff.seek(0)
         img_str = base64.b64encode(final_buff.getvalue()).decode('utf-8')
-        return jsonify({"success": True, "image": f"data:image/png;base64,{img_str}"})
+        result = {"success": True, "image": f"data:image/png;base64,{img_str}"}
+        if warnings:
+            result["warning"] = "; ".join(warnings)
+        return jsonify(result)
     except Exception as e:
         return error_response(e, 400, "Requête invalide.")
 
