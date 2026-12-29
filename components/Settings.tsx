@@ -1,4 +1,5 @@
 
+import { ThemeToggle } from './ThemeToggle';
 import React, { useState } from 'react';
 import { sanitizeHTML } from '../utils/sanitize';
 import { Modal } from './Shared';
@@ -70,7 +71,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { connectGoogleViaPopup } from '../utils/googleOAuthPopup';
 import { useUIStore } from '../stores';
 import { apiFetch } from '../services/api';
-import { activateCloudAiMode } from '../services/geminiService';
+import { BrainPicker } from './chausson/BrainPicker';
 
 /** Helps spot “git pull dans un dossier, mais Marion lance un autre” (icone Bureau ou vieux dossier). */
 function ServerInstallDiagnostic({ payload }: { payload: unknown }) {
@@ -354,8 +355,6 @@ interface SettingsModalProps {
     onThemeChange: (theme: Theme) => void;
     currency: string;
     onCurrencyChange: (currency: string) => void;
-    accentColor: string;
-    onAccentColorChange: (color: string) => void;
     
     // New Props for Persistence
     agencyName: string;
@@ -384,7 +383,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     isOpen, onClose, 
     currentTheme, onThemeChange, 
     currency, onCurrencyChange, 
-    accentColor, onAccentColorChange,
     agencyName, setAgencyName,
     agencyWebsite, setAgencyWebsite,
     tjh, setTjh,
@@ -454,21 +452,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const [hunterSaving, setHunterSaving] = useState(false);
     const [hunterMessage, setHunterMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    // Claude (Anthropic) key management
-    const [claudeKey, setClaudeKey] = useState('');
-    const [claudeKeyVisible, setClaudeKeyVisible] = useState(false);
-    const [claudeConfigured, setClaudeConfigured] = useState(false);
-    const [claudeSaving, setClaudeSaving] = useState(false);
-    const [claudeMessage, setClaudeMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-    // Gemini (Google) key management — persisted in DB so it survives reloads / reinstalls
-    const [geminiKey, setGeminiKey] = useState('');
-    const [geminiKeyVisible, setGeminiKeyVisible] = useState(false);
-    const [geminiConfigured, setGeminiConfigured] = useState(false);
-    const [geminiSaving, setGeminiSaving] = useState(false);
-    const [geminiMessage, setGeminiMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-    // Load Apollo + Hunter + Claude + Gemini status when AI tab opens
+    // Load Apollo + Hunter status when AI tab opens
     React.useEffect(() => {
         if (!isAiTabOpen) return;
         apiFetch('/api/v1/prospection/status')
@@ -478,106 +462,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 setHunterConfigured(!!data.hunter_configured);
             })
             .catch(() => {});
-        apiFetch('/api/v1/ai/claude/status')
-            .then(r => r.json())
-            .then(data => setClaudeConfigured(!!data.configured))
-            .catch(() => {});
-        apiFetch('/api/v1/ai/gemini/status')
-            .then(r => r.json())
-            .then(data => setGeminiConfigured(!!data.configured))
-            .catch(() => {});
     }, [isAiTabOpen]);
-
-    const handleSaveGeminiKey = async () => {
-        if (!geminiKey.trim()) return;
-        setGeminiSaving(true);
-        setGeminiMessage(null);
-        try {
-            const res = await apiFetch('/api/v1/ai/setup', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ api_key: geminiKey.trim() }),
-            });
-            const data = await res.json();
-            if (res.ok && data.success) {
-                activateCloudAiMode();
-                setAiMode('cloud');
-                setAiFallbackEnabled(true);
-                setGeminiMessage({ type: 'success', text: 'Clé Gemini enregistrée. Mode Cloud activé pour Franck.' });
-                setGeminiConfigured(true);
-                setGeminiKey('');
-                refetchAiHealth();
-            } else {
-                setGeminiMessage({ type: 'error', text: data.error || 'Clé invalide' });
-            }
-        } catch {
-            setGeminiMessage({ type: 'error', text: 'Impossible de joindre le serveur' });
-        } finally {
-            setGeminiSaving(false);
-        }
-    };
-
-    const handleRemoveGeminiKey = async () => {
-        setGeminiSaving(true);
-        setGeminiMessage(null);
-        try {
-            const res = await apiFetch('/api/v1/ai/setup', { method: 'DELETE' });
-            if (res.ok) {
-                setGeminiMessage({ type: 'success', text: 'Clé Gemini supprimée.' });
-                setGeminiConfigured(false);
-                setGeminiKey('');
-                refetchAiHealth();
-            } else {
-                setGeminiMessage({ type: 'error', text: 'Suppression impossible.' });
-            }
-        } catch {
-            setGeminiMessage({ type: 'error', text: 'Impossible de joindre le serveur' });
-        } finally {
-            setGeminiSaving(false);
-        }
-    };
-
-    const handleSaveClaudeKey = async () => {
-        if (!claudeKey.trim()) return;
-        setClaudeSaving(true);
-        setClaudeMessage(null);
-        try {
-            const res = await apiFetch('/api/v1/ai/claude/setup', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ api_key: claudeKey.trim() }),
-            });
-            const data = await res.json();
-            if (res.ok) {
-                setClaudeMessage({ type: 'success', text: 'Clé Claude enregistrée et validée !' });
-                setClaudeConfigured(true);
-                setClaudeKey('');
-            } else {
-                setClaudeMessage({ type: 'error', text: data.error || 'Erreur inconnue' });
-            }
-        } catch {
-            setClaudeMessage({ type: 'error', text: 'Impossible de joindre le serveur' });
-        } finally {
-            setClaudeSaving(false);
-        }
-    };
-
-    const handleRemoveClaudeKey = async () => {
-        setClaudeSaving(true);
-        setClaudeMessage(null);
-        try {
-            const res = await apiFetch('/api/v1/ai/claude/setup', { method: 'DELETE' });
-            if (res.ok) {
-                setClaudeMessage({ type: 'success', text: 'Clé Claude supprimée.' });
-                setClaudeConfigured(false);
-                setClaudeKey('');
-            }
-        } catch {
-            setClaudeMessage({ type: 'error', text: 'Impossible de joindre le serveur' });
-        } finally {
-            setClaudeSaving(false);
-        }
-    };
 
     const handleSaveApolloKey = async () => {
         if (!apolloKey.trim()) return;
@@ -1223,105 +1108,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {/* APPEARANCE TAB */}
                     {activeTab === 'appearance' && (
                         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                            <h3 className="text-xl font-serif text-slate-800 dark:text-white">Thèmes & Ambiance</h3>
-                            
-                            <div className="space-y-4">
-                                <label className="text-sm font-bold text-slate-600 dark:text-slate-300">Sélectionnez votre univers</label>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    
-                                    {/* Clair = pêche fun */}
-                                    <button 
-                                        onClick={() => onThemeChange('light')}
-                                        className={`p-4 rounded-2xl border-2 flex flex-col gap-3 transition-all h-32 relative overflow-hidden group ${
-                                            currentTheme === 'light' 
-                                            ? 'border-[#B05070] bg-[#FFF3EA] shadow-[0_10px_24px_rgba(176,80,112,0.18)]' 
-                                            : 'border-[#F0D8CC] bg-white hover:border-[#E8C4B4]'
-                                        }`}
-                                    >
-                                        <div className="absolute inset-0 bg-gradient-to-br from-[#FFF3EA] via-[#F8E9EE]/70 to-[#E6F6F4]/80" />
-                                        <div className="absolute -right-6 -top-8 w-24 h-24 rounded-full bg-[#B05070]/20 blur-2xl" />
-                                        <div className="absolute bottom-4 right-4 w-12 h-3 rounded-full bg-eonora-gradient" />
-                                        <div className="flex items-center gap-3 z-10">
-                                            <div className="w-8 h-8 rounded-full bg-white border border-[#F0D8CC] flex items-center justify-center text-amber-400 shadow-sm">
-                                                <Sun size={16} />
-                                            </div>
-                                            <span className="font-extrabold text-[#B05070] tracking-tight">Clair</span>
-                                        </div>
-                                        <p className="text-xs text-[#8A6E7A] z-10 text-left">
-                                            Papier pêche, Nunito tout rond, blobs rose / teal / bleu. Nuit reste tel quel.
-                                        </p>
-                                        {currentTheme === 'light' && <div className="absolute top-2 right-2 text-[#b05070]"><Check size={16} /></div>}
-                                    </button>
-
-                                    {/* Dark Theme — Linear noir (default) */}
-                                    <button 
-                                        onClick={() => onThemeChange('dark')}
-                                        className={`p-4 rounded-2xl border-2 flex flex-col gap-3 transition-all h-32 relative overflow-hidden ${
-                                            currentTheme === 'dark' 
-                                            ? 'border-[#4a72c4] bg-[#151516]' 
-                                            : 'border-[#262626] bg-[#0d1329] opacity-70 hover:opacity-100 hover:border-[#3f3f46]'
-                                        }`}
-                                    >
-                                        <div className="absolute inset-0 bg-[#0d1329]" />
-                                        <div className="absolute inset-x-6 top-10 h-px bg-[#262626]" />
-                                        <div className="absolute inset-x-10 top-14 h-px bg-[#262626]/70" />
-                                        <div className="flex items-center gap-3 z-10">
-                                            <div className="w-8 h-8 rounded-md bg-[#1c1c1e] border border-[#262626] flex items-center justify-center text-[#8A8A8E]">
-                                                <Moon size={16} />
-                                            </div>
-                                            <span className="font-bold text-white">Nuit</span>
-                                        </div>
-                                        <p className="text-xs text-[#8A8A8E] z-10 text-left">
-                                            Fond nuit `#0d1329` — bleu encre profond, surfaces #151516.
-                                        </p>
-                                        {currentTheme === 'dark' && <div className="absolute top-2 right-2 text-[#4a72c4]"><Check size={16} /></div>}
-                                    </button>
-
-                                    {/* Unicorn Theme */}
-                                    <button 
-                                        onClick={() => onThemeChange('unicorn')}
-                                        className={`p-4 rounded-2xl border-2 flex flex-col gap-3 transition-all h-32 relative overflow-hidden ${
-                                            currentTheme === 'unicorn' 
-                                            ? 'border-pink-400 bg-pink-50' 
-                                            : 'border-slate-200 bg-white hover:border-pink-200'
-                                        }`}
-                                    >
-                                        <div className="absolute -left-4 -bottom-4 w-20 h-20 bg-gradient-to-tr from-cyan-200 to-pink-200 rounded-full blur-xl opacity-60"></div>
-                                        <div className="flex items-center gap-3 z-10">
-                                            <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-pink-500 shadow-sm border border-pink-100">
-                                                <Rainbow size={16} />
-                                            </div>
-                                            <span className="font-bold text-slate-800">Magique</span>
-                                        </div>
-                                        <p className="text-xs text-slate-500 z-10 text-left">
-                                            Arc-en-ciel, nuages et poussière d'étoiles. Une touche de féerie.
-                                        </p>
-                                        {currentTheme === 'unicorn' && <div className="absolute top-2 right-2 text-pink-500"><Check size={16} /></div>}
-                                    </button>
-
-                                </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <label className="text-sm font-bold text-slate-600 dark:text-slate-300">Couleur d'accentuation</label>
-                                <div className="flex gap-4">
-                                    {['#7C9A7E', '#b05070', '#4a72c4', '#2aada0'].map((color) => (
-                                        <button 
-                                            key={color}
-                                            onClick={() => onAccentColorChange(color)}
-                                            className="w-12 h-12 rounded-full shadow-sm hover:scale-110 transition-transform relative border-2 border-white dark:border-slate-800"
-                                            style={{ backgroundColor: color }}
-                                        >
-                                            {accentColor === color && (
-                                                <div className="absolute inset-0 flex items-center justify-center text-white/50">
-                                                    <Check size={20} />
-                                                </div>
-                                            )}
-                                        </button>
-                                    ))}
-                                </div>
-                                <p className="text-xs text-slate-400">Change la couleur principale des boutons et des indicateurs.</p>
-                            </div>
+                            <h3 className="text-2xl">Couleurs et ambiance</h3>
+                            <ThemeToggle />
+                            <p className="text-slate-500 dark:text-slate-300">Le mode calme arrête les animations. Le portail de tes clients garde toujours les couleurs Eonora.</p>
                         </div>
                     )}
 
@@ -1340,13 +1129,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <div className="hidden md:flex flex-col items-end gap-1 text-[11px] text-white/80">
                                     <div className="flex items-center gap-1.5">
                                         {aiHealth?.cloudAvailable ? <CheckCircle size={12} /> : <AlertCircle size={12} />}
-                                        <span>Gemini</span>
+                                        <span>Franck</span>
                                     </div>
-                                    {claudeConfigured && (
-                                        <div className="flex items-center gap-1.5">
-                                            <CheckCircle size={12} /> <span>Claude</span>
-                                        </div>
-                                    )}
                                     {apolloStatus?.configured && (
                                         <div className="flex items-center gap-1.5">
                                             <CheckCircle size={12} /> <span>Apollo</span>
@@ -1360,7 +1144,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                              {/* ═══════════════════════════════════════════════════ */}
                              <section className="space-y-5">
                                 <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-                                    <div className="w-7 h-7 rounded-lg bg-[#2aada0]/15 dark:bg-[#2aada0]/25 flex items-center justify-center">
+                                    <div className="w-7 h-7 rounded-lg bg-[#3B8A4B]/15 dark:bg-[#3B8A4B]/25 flex items-center justify-center">
                                         <Bot size={14} className="text-eo-teal dark:text-eo-teal" />
                                     </div>
                                     <div>
@@ -1382,7 +1166,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                 onClick={() => setLocalAiTone(tone.id)}
                                                 className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
                                                     localAiTone === tone.id
-                                                    ? 'bg-[#2aada0]/10 dark:bg-[#2aada0]/20 border-eo-teal text-eo-teal dark:text-eo-teal'
+                                                    ? 'bg-[#3B8A4B]/10 dark:bg-[#3B8A4B]/20 border-eo-teal text-eo-teal dark:text-eo-teal'
                                                     : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                                                 }`}
                                             >
@@ -1415,12 +1199,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                              {/* ═══════════════════════════════════════════════════ */}
                              <section className="space-y-5">
                                 <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-                                    <div className="w-7 h-7 rounded-lg bg-[#4a72c4]/15 dark:bg-[#4a72c4]/25 flex items-center justify-center">
+                                    <div className="w-7 h-7 rounded-lg bg-[#9A4A6B]/15 dark:bg-[#9A4A6B]/25 flex items-center justify-center">
                                         <Sparkles size={14} className="text-eo-blue dark:text-eo-blue" />
                                     </div>
                                     <div>
                                         <h4 className="text-sm font-bold text-slate-800 dark:text-white">Moteurs IA</h4>
-                                        <p className="text-[11px] text-slate-400">Providers connectés (Gemini, Claude, Ollama local)</p>
+                                        <p className="text-[11px] text-slate-400">Claude, ChatGPT ou Gemini, au choix</p>
                                     </div>
                                 </div>
 
@@ -1454,7 +1238,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                         })}
                                     </div>
                                     <p className="text-xs text-slate-400">
-                                        <strong>Cloud</strong> : Gemini uniquement. Hybride/Local sont des modes avancés, désactivés pour Marion.
+                                        <strong>Cloud</strong> : Claude, ChatGPT ou Gemini. Hybride/Local sont des modes avancés, désactivés pour Marion.
                                     </p>
                                 </div>
 
@@ -1490,7 +1274,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                         <div className="flex items-center gap-2">
                                             {aiHealth?.cloudAvailable ? <CheckCircle size={14} className="text-emerald-500" /> : <AlertCircle size={14} className="text-amber-500" />}
                                             <span className="text-slate-600 dark:text-slate-300">
-                                                Cloud (Gemini): {aiHealth?.cloudAvailable ? 'Disponible' : 'Non configuré'}
+                                                En ligne : {aiHealth?.cloudAvailable ? 'Disponible' : 'Non configuré'}
                                             </span>
                                         </div>
 
@@ -1537,7 +1321,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                 </div>
                                                 <div className="text-[11px] leading-relaxed">
                                                     {localAiMode === 'hybrid'
-                                                        ? 'Pas de panique : en mode Hybride, Marion bascule automatiquement sur Gemini.'
+                                                        ? 'Pas de panique : en mode Hybride, Franck passe automatiquement en ligne.'
                                                         : 'Installe et lance Ollama pour utiliser l\'IA locale, ou bascule sur le mode Cloud ci-dessus.'}
                                                 </div>
                                                 <div className="flex items-center gap-2 pt-1">
@@ -1582,7 +1366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                         <div className="flex items-center justify-between">
                                             <div>
                                                 <div className="text-sm font-bold text-slate-700 dark:text-slate-200">Fallback cloud</div>
-                                                <div className="text-xs text-slate-500">Si Ollama échoue, basculer sur Gemini</div>
+                                                <div className="text-xs text-slate-500">Si Ollama échoue, passer en ligne</div>
                                             </div>
                                             <button
                                                 onClick={() => setLocalAiFallbackEnabledState(!localAiFallbackEnabled)}
@@ -1594,200 +1378,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                     </div>
                                 )}
 
-                                {/* 2c-bis — Gemini (Google) — provider IA principal */}
-                                <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                                    <div className="flex items-center gap-3 p-4 bg-gradient-to-r from-eo-blue to-[#3a5ba8] text-white">
-                                        <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center backdrop-blur-md border border-white/30 flex-shrink-0">
-                                            <span className="font-black text-base">G</span>
-                                        </div>
-                                        <div className="flex-1">
-                                            <h5 className="font-bold text-sm">Gemini (Google)</h5>
-                                            <p className="text-[11px] text-white/85">Provider IA principal · clé sauvegardée durablement (DB + .env.local)</p>
-                                        </div>
-                                        <div className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                                            geminiConfigured
-                                                ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/30'
-                                                : 'bg-white/10 text-white/70 border border-white/20'
-                                        }`}>
-                                            {geminiConfigured ? <><CheckCircle size={11} /> Connecté</> : <><AlertCircle size={11} /> Non configuré</>}
-                                        </div>
-                                    </div>
-
-                                    <div className="p-4 space-y-3 bg-white dark:bg-slate-900">
-                                        {geminiConfigured ? (
-                                            <div className="space-y-3">
-                                                <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700">
-                                                    <CheckCircle size={16} className="text-emerald-500 flex-shrink-0" />
-                                                    <div className="flex-1">
-                                                        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Clé Gemini enregistrée</p>
-                                                        <p className="text-xs text-emerald-600 dark:text-emerald-400">Persistée en base — plus besoin de la ressaisir après un Cmd+Shift+R.</p>
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Remplacer la clé</p>
-                                                    <div className="flex gap-2">
-                                                        <div className="relative flex-1">
-                                                            <input
-                                                                type={geminiKeyVisible ? 'text' : 'password'}
-                                                                value={geminiKey}
-                                                                onChange={(e) => setGeminiKey(e.target.value)}
-                                                                placeholder="Nouvelle clé Gemini (AIza...)"
-                                                                className="w-full px-3 py-2.5 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:border-sky-400 dark:text-white"
-                                                            />
-                                                            <button onClick={() => setGeminiKeyVisible(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                                                {geminiKeyVisible ? <EyeOff size={15} /> : <Eye size={15} />}
-                                                            </button>
-                                                        </div>
-                                                        <button onClick={handleSaveGeminiKey} disabled={geminiSaving || !geminiKey.trim()} className="px-4 py-2.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2">
-                                                            {geminiSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                                                            Mettre à jour
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                                <button onClick={handleRemoveGeminiKey} disabled={geminiSaving} className="text-xs text-red-500 hover:text-red-600 font-semibold flex items-center gap-1.5 disabled:opacity-50">
-                                                    <Trash2 size={13} /> Supprimer la clé Gemini
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <div className="space-y-3">
-                                                <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                    Clé Google AI Studio (commence par <code>AIza</code>). Une fois validée, elle est stockée en base et ne te sera plus redemandée.
-                                                </p>
-                                                <div className="flex gap-2">
-                                                    <div className="relative flex-1">
-                                                        <input
-                                                            type={geminiKeyVisible ? 'text' : 'password'}
-                                                            value={geminiKey}
-                                                            onChange={(e) => setGeminiKey(e.target.value)}
-                                                            placeholder="AIza..."
-                                                            className="w-full px-3 py-2.5 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:border-sky-400 dark:text-white"
-                                                        />
-                                                        <button onClick={() => setGeminiKeyVisible(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                                            {geminiKeyVisible ? <EyeOff size={15} /> : <Eye size={15} />}
-                                                        </button>
-                                                    </div>
-                                                    <button onClick={handleSaveGeminiKey} disabled={geminiSaving || !geminiKey.trim()} className="px-4 py-2.5 bg-sage hover:bg-sage-dark text-white rounded-xl text-sm font-semibold disabled:opacity-50 shadow-sm transition-all flex items-center gap-2">
-                                                        {geminiSaving ? <Loader2 size={14} className="animate-spin" /> : <Key size={14} />}
-                                                        Sauvegarder
-                                                    </button>
-                                                </div>
-                                                <a
-                                                    href="https://aistudio.google.com/apikey"
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="text-[11px] text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
-                                                >
-                                                    Obtenir une clé Gemini gratuite →
-                                                </a>
-                                            </div>
-                                        )}
-
-                                        {geminiMessage && (
-                                            <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                                                geminiMessage.type === 'success'
-                                                    ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700'
-                                                    : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-700'
-                                            }`}>
-                                                {geminiMessage.type === 'success' ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
-                                                {geminiMessage.text}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* 2d — Claude (Anthropic) — provider IA optionnel */}
-                                <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                                    <div className="flex items-center gap-3 p-4 bg-gradient-to-r from-eo-rose to-[#8f3f5a] text-white">
-                                        <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center backdrop-blur-md border border-white/30 flex-shrink-0">
-                                            <span className="font-black text-base">C</span>
-                                        </div>
-                                        <div className="flex-1">
-                                            <h5 className="font-bold text-sm">Claude (Anthropic)</h5>
-                                            <p className="text-[11px] text-white/85">Provider IA optionnel · sonnet-4-6 / opus-4-7 · idéal pour Code Review</p>
-                                        </div>
-                                        <div className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                                            claudeConfigured
-                                                ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/30'
-                                                : 'bg-white/10 text-white/70 border border-white/20'
-                                        }`}>
-                                            {claudeConfigured ? <><CheckCircle size={11} /> Connecté</> : <><AlertCircle size={11} /> Non configuré</>}
-                                        </div>
-                                    </div>
-
-                                    <div className="p-4 space-y-3 bg-white dark:bg-slate-900">
-                                        {claudeConfigured ? (
-                                            <div className="space-y-3">
-                                                <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700">
-                                                    <CheckCircle size={16} className="text-emerald-500 flex-shrink-0" />
-                                                    <div className="flex-1">
-                                                        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Clé Anthropic enregistrée</p>
-                                                        <p className="text-xs text-emerald-600 dark:text-emerald-400">Disponible dans Franck (Code Mode) et les analyses avancées.</p>
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Remplacer la clé</p>
-                                                    <div className="flex gap-2">
-                                                        <div className="relative flex-1">
-                                                            <input
-                                                                type={claudeKeyVisible ? 'text' : 'password'}
-                                                                value={claudeKey}
-                                                                onChange={(e) => setClaudeKey(e.target.value)}
-                                                                placeholder="Nouvelle clé Anthropic"
-                                                                className="w-full px-3 py-2.5 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:border-orange-400 dark:text-white"
-                                                            />
-                                                            <button onClick={() => setClaudeKeyVisible(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                                                {claudeKeyVisible ? <EyeOff size={15} /> : <Eye size={15} />}
-                                                            </button>
-                                                        </div>
-                                                        <button onClick={handleSaveClaudeKey} disabled={claudeSaving || !claudeKey.trim()} className="px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2">
-                                                            {claudeSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                                                            Mettre à jour
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                                <button onClick={handleRemoveClaudeKey} disabled={claudeSaving} className="inline-flex items-center gap-1.5 text-xs text-red-500 hover:text-red-700 transition-colors">
-                                                    <Trash2 size={13} /> Supprimer la clé Anthropic
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <div className="space-y-3">
-                                                <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                    Ajoute Claude comme 3e provider IA (en plus de Gemini et Ollama). Idéal pour le mode Code Review de Franck.
-                                                    <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer" className="text-orange-500 hover:underline ml-1 inline-flex items-center gap-1">Obtenir une clé <ExternalLink size={10} /></a>
-                                                </p>
-                                                <div className="flex gap-2">
-                                                    <div className="relative flex-1">
-                                                        <input
-                                                            type={claudeKeyVisible ? 'text' : 'password'}
-                                                            value={claudeKey}
-                                                            onChange={(e) => setClaudeKey(e.target.value)}
-                                                            onKeyDown={(e) => e.key === 'Enter' && handleSaveClaudeKey()}
-                                                            placeholder="sk-ant-api03-..."
-                                                            className="w-full px-3 py-2.5 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:border-orange-400 dark:text-white"
-                                                        />
-                                                        <button onClick={() => setClaudeKeyVisible(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                                            {claudeKeyVisible ? <EyeOff size={15} /> : <Eye size={15} />}
-                                                        </button>
-                                                    </div>
-                                                    <button onClick={handleSaveClaudeKey} disabled={claudeSaving || !claudeKey.trim()} className="px-4 py-2.5 bg-sage hover:bg-sage-dark text-white rounded-xl text-sm font-semibold disabled:opacity-50 shadow-sm transition-all flex items-center gap-2">
-                                                        {claudeSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                                                        Enregistrer
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {claudeMessage && (
-                                            <div className={`flex items-center gap-2 p-3 rounded-xl text-xs font-semibold ${
-                                                claudeMessage.type === 'success'
-                                                    ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700'
-                                                    : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-700'
-                                            }`}>
-                                                {claudeMessage.type === 'success' ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
-                                                {claudeMessage.text}
-                                            </div>
-                                        )}
-                                    </div>
+                                {/* Le cerveau de Franck : Claude, ChatGPT ou Gemini */}
+                                <div className="p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                                    <h5 className="font-bold mb-3 text-slate-800 dark:text-white">Le cerveau de Franck</h5>
+                                    <BrainPicker onDone={() => { setAiMode('cloud'); setLocalAiMode('cloud'); setAiFallbackEnabled(true); refetchAiHealth(); }} onForget={() => refetchAiHealth()} />
                                 </div>
                              </section>
 
@@ -2253,7 +1847,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             </div>
 
                             {/* Auto-Sync Settings */}
-                            <div className="bg-gradient-to-r from-[#7C9A7E]/10 to-[#2aada0]/10 dark:from-[#7C9A7E]/15 dark:to-[#2aada0]/15 rounded-2xl p-5 border border-[#7C9A7E]/20 dark:border-[#7C9A7E]/30">
+                            <div className="bg-gradient-to-r from-[#A05C08]/10 to-[#3B8A4B]/10 dark:from-[#A05C08]/15 dark:to-[#3B8A4B]/15 rounded-2xl p-5 border border-[#A05C08]/20 dark:border-[#A05C08]/30">
                                 <div className="flex items-center gap-3 mb-4">
                                     <RefreshCw size={20} className="text-brand-orange" />
                                     <h4 className="font-bold text-slate-800 dark:text-white">Synchronisation Automatique</h4>
@@ -2433,8 +2027,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <button
                                     onClick={() => {
                                         // Clear session and reload
+                                        apiFetch('/api/v1/auth/logout', { method: 'POST', keepalive: true, offlineQueue: false }).catch(() => {});
                                         sessionStorage.removeItem('marion_token');
-                                        fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => {});
                                         window.location.reload();
                                     }}
                                     className="flex items-center gap-2 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-xl transition-colors font-medium"
@@ -2445,10 +2039,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             </div>
 
                             {/* Data Privacy Info */}
-                            <div className="flex items-start gap-3 p-4 bg-[#4a72c4]/10 dark:bg-[#4a72c4]/15 rounded-xl border border-[#4a72c4]/20 dark:border-[#4a72c4]/30">
+                            <div className="flex items-start gap-3 p-4 bg-[#9A4A6B]/10 dark:bg-[#9A4A6B]/15 rounded-xl border border-[#9A4A6B]/20 dark:border-[#9A4A6B]/30">
                                 <Shield size={18} className="text-eo-blue mt-0.5" />
                                 <div>
-                                    <p className="text-sm text-eo-blue dark:text-[#8ba5db]">
+                                    <p className="text-sm text-eo-blue dark:text-[#DA97B2]">
                                         <strong>Confidentialité:</strong> Toutes vos données restent sur votre ordinateur. 
                                         Aucune information n'est envoyée à des serveurs externes, sauf pour les services 
                                         que vous connectez explicitement (Google Calendar, Drive).
@@ -2633,14 +2227,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             )}
 
                             {/* Data Safety Info */}
-                            <div className="bg-gradient-to-r from-[#4a72c4]/10 to-[#2aada0]/10 dark:from-[#4a72c4]/15 dark:to-[#2aada0]/15 rounded-2xl p-5 border border-[#4a72c4]/20 dark:border-[#4a72c4]/30">
+                            <div className="bg-gradient-to-r from-[#9A4A6B]/10 to-[#3B8A4B]/10 dark:from-[#9A4A6B]/15 dark:to-[#3B8A4B]/15 rounded-2xl p-5 border border-[#9A4A6B]/20 dark:border-[#9A4A6B]/30">
                                 <div className="flex items-start gap-4">
                                     <div className="w-12 h-12 rounded-xl bg-eo-blue flex items-center justify-center flex-shrink-0">
                                         <Shield size={24} className="text-white" />
                                     </div>
                                     <div>
-                                        <h4 className="font-bold text-eo-blue dark:text-[#8ba5db]">Vos données sont protégées</h4>
-                                        <p className="text-sm text-eo-blue dark:text-[#8ba5db] mt-1">
+                                        <h4 className="font-bold text-eo-blue dark:text-[#DA97B2]">Vos données sont protégées</h4>
+                                        <p className="text-sm text-eo-blue dark:text-[#DA97B2] mt-1">
                                             Lors d'une mise à jour, seuls les fichiers de l'application sont remplacés. 
                                             <strong> Vos données sont conservées :</strong>
                                         </p>

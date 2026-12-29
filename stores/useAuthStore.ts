@@ -8,7 +8,11 @@ import { apiFetch } from '../services/api';
 interface AuthState {
     isAuthenticated: boolean;
     authChecked: boolean;
+    /** Franck a-t-il un cerveau ? null tant qu'on ne le sait pas. */
     isConfigured: boolean | null;
+    /** Marion a remis la clé de Franck à plus tard : l'app s'ouvre quand même. */
+    brainLater: boolean;
+    postponeBrain: () => void;
     isBackendDown: boolean;
     isLoading: boolean;
     
@@ -26,6 +30,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     isAuthenticated: false,
     authChecked: false,
     isConfigured: null,
+    brainLater: localStorage.getItem('chochonade_cerveau_plus_tard') === '1',
+    postponeBrain: () => { localStorage.setItem('chochonade_cerveau_plus_tard', '1'); set({ brainLater: true }); },
     isBackendDown: false,
     isLoading: true,
 
@@ -39,7 +45,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             const data = await res.json();
             
             set({
-                isConfigured: data.configured,
                 isAuthenticated: data.authenticated,
                 authChecked: true,
                 isBackendDown: false,
@@ -80,7 +85,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             
             if (data.success && data.token) {
                 sessionStorage.setItem('marion_token', data.token);
-                set({ isAuthenticated: true, isConfigured: true });
+                set({ isAuthenticated: true });
                 return { success: true, token: data.token };
             }
             return { success: false, error: data.error };

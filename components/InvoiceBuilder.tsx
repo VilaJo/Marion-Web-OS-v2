@@ -303,7 +303,7 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
                 setCurrentInvoice(prev => ({ ...prev, clientAddress: generatedAddress.trim() }));
             }
             
-            fetch('/api/v1/time/get', {
+            apiFetch('/api/v1/time/get', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ clientId: activeProject.id })
@@ -640,7 +640,7 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
             const lineTotal = hours * hourlyRate;
             const items = [...prev.items, {
                 id: `time-${Date.now()}`,
-                desc: `${t.hourlyServices} (${new Date(pendingLogs[0].startTime).toLocaleDateString()})`,
+                desc: `${t.hourlyServices} (${new Date(pendingLogs[0].startTime).toLocaleDateString('fr-CH')})`,
                 quantity: 1,
                 price: lineTotal,
             }];
@@ -689,7 +689,7 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
         setTimeout(async () => {
             // Mark logs as billed if needed
             if (currentInvoice.items.some(i => i.desc.includes('Prestations horaires')) && pendingLogs.length > 0) {
-                await fetch('/api/v1/time/mark_billed', {
+                await apiFetch('/api/v1/time/mark_billed', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ clientId: selectedProjectId, logIds: pendingLogs.map(l => l.id) })
@@ -740,13 +740,13 @@ export const InvoiceBuilder: React.FC<InvoiceBuilderProps> = ({ invoice, project
         <div className="fixed inset-0 z-50 bg-slate-100 dark:bg-slate-900 flex flex-col items-center">
             
             {/* Top Toolbar */}
-            <div className="w-full bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 sm:px-6 py-3 flex items-center gap-3 shadow-sm z-50 min-w-0">
+            <div className="w-full bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 z-50 min-w-0">
                 <div className="flex items-center gap-3 shrink-0">
                     <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full"><X size={20} className="text-slate-500" /></button>
                     <h2 className="font-serif font-bold text-lg dark:text-white whitespace-nowrap">{currentInvoice.type === 'Invoice' ? t.editorInvoice : t.editorEstimate}</h2>
                 </div>
                 
-                <div className="flex items-center gap-2 overflow-x-auto min-w-0 flex-1 justify-end pb-0.5 [scrollbar-width:thin]">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1 basis-[320px] justify-end">
                     {/* Template Dropdown */}
                     <div className="relative shrink-0">
                         <button 

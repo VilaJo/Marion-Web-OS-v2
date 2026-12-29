@@ -1,417 +1,382 @@
 /**
- * "Ma journée" — prioritized agenda, tasks, and invoice alerts for the next 7 days.
+ * « Ma journée » — l'accueil : la fournée du jour, ce qui est à encaisser, l'agenda et Franck.
  */
-
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useProjectStore, useUIStore } from '../stores';
-import { useProjects } from '../services/queries';
-import { Project, CalendarEvent, Task, Invoice } from '../types';
+import { useQueryClient } from '@tanstack/react-query';
+import { Plus, Send } from 'lucide-react';
+import { useProjectStore, useTodoStore, useUIStore, useNotificationStore, useUndoStore } from '../stores';
+import { useProjects, useSaveProject, queryKeys } from '../services/queries';
+import { CalendarEvent, Invoice, Project } from '../types';
 import { formatCurrency } from '../utils';
-import { isUnpaidInvoice } from '../utils/invoiceEngine';
-import { Calendar, AlertTriangle, CheckSquare, FileText, ChevronRight, Sun, Bot, Sparkles, Mail, MessageCircle } from 'lucide-react';
+import { appendAudit, effectiveStatus, isUnpaidInvoice, remainingDue } from '../utils/invoiceEngine';
+import { loadStandaloneInvoices, upsertStandaloneInvoice } from '../utils/standaloneInvoicesStorage';
+import { pickBatch } from '../utils/dailyBatch';
+import { askFranck } from '../utils/askFranck';
+import { anyOf, ofTheDay, usePerso } from '../hooks/usePerso';
+import { useNewInvoice } from '../hooks/useNewInvoice';
+import { Bun, Toque, bakeBun, burst, hop, isCalm, rain, speak } from '../components/chausson/art';
+import { Duo, Parade } from '../components/chausson/Duo';
+import { MonthlyMaintenanceBanner } from '../components/MonthlyMaintenanceBanner';
+import { Night } from '../components/chausson/Night';
+import { YachtBar } from '../components/YachtBar';
+import franckAvatar from '../assets/franck-avatar.png';
 
-function startOfDay(d: Date): Date {
-    const x = new Date(d);
-    x.setHours(0, 0, 0, 0);
-    return x;
-}
+const isoDay = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function addDays(d: Date, n: number): Date {
-    const x = new Date(d);
-    x.setDate(x.getDate() + n);
-    return x;
-}
+const BATCH_KEY = 'eonora_fournee';
+const readBatch = (day: string): string[] => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(BATCH_KEY) || 'null');
+        return saved?.day === day ? saved.ids : [];
+    } catch {
+        return [];
+    }
+};
 
-function clientEmail(p: Project): string {
-    const profile = (p as any).profile || {};
-    return String(profile.email || profile.contactEmail || (p as any).email || '').trim();
-}
+const dueLabel = (dueDate: string | undefined, today: string) => {
+    if (!dueDate) return 'Sans échéance';
+    const days = Math.round((Date.parse(dueDate.slice(0, 10)) - Date.parse(today)) / 86_400_000);
+    if (days < 0) return `En retard de ${-days} jour${days < -1 ? 's' : ''}`;
+    if (days === 0) return "À payer aujourd'hui";
+    if (days === 1) return 'À payer demain';
+    return `À payer le ${new Date(`${dueDate.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-CH', { day: 'numeric', month: 'long' })}`;
+};
+
+interface TrayItem { key: string; title: string; detail: string; done: boolean; toggle: () => void }
+interface InvoiceRow { invoice: Invoice; project?: Project }
 
 export const TodayPage: React.FC = () => {
     const navigate = useNavigate();
-    const { data: projects = [] } = useProjects();
-    const { events } = useProjectStore();
-    const { setShowChat, setShowMondayBriefing } = useUIStore();
+    const queryClient = useQueryClient();
+    const { data: projects = [], isSuccess } = useProjects();
+    const saveProject = useSaveProject();
+    const events = useProjectStore((s) => s.events);
+    const { todos, addTodo, toggleTodo } = useTodoStore();
+    const { theme, setShowAgendaModal, setShowTodoPanel, setShowMondayBriefing } = useUIStore();
+    const { addNotification } = useNotificationStore();
+    const pushUndo = useUndoStore((s) => s.pushUndo);
+    const newInvoice = useNewInvoice();
+    const perso = usePerso();
 
-    const today = startOfDay(new Date());
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const now = new Date();
+    const today = isoDay(now);
+    const evening = theme === 'dark' || now.getHours() >= 19 || now.getHours() < 5;
 
-    const todayEvents = useMemo(
-        () => events.filter((e: CalendarEvent) => e.date === todayStr),
-        [events, todayStr],
-    );
-
-    type TaskRow = { task: Task; projectName: string; projectId: string };
-    const overdueTasks = useMemo(() => {
-        const rows: TaskRow[] = [];
-        for (const p of projects) {
-            for (const t of p.tasks) {
-                if (t.completed || !t.dueDate) continue;
-                if (t.dueDate < todayStr) rows.push({ task: t, projectName: p.clientName, projectId: p.id });
-            }
-        }
-        return rows.sort((a, b) => (a.task.dueDate || '').localeCompare(b.task.dueDate || ''));
-    }, [projects, todayStr]);
-
-    const urgentTasks = useMemo(() => {
-        const rows: TaskRow[] = [];
-        for (const p of projects) {
-            for (const t of p.tasks) {
-                if (t.completed || t.priority !== 'High') continue;
-                rows.push({ task: t, projectName: p.clientName, projectId: p.id });
-            }
-        }
-        return rows.slice(0, 12);
-    }, [projects]);
-
-    type InvRow = { invoice: Invoice; project: Project };
-    const invoiceAlerts = useMemo(() => {
-        const rows: InvRow[] = [];
-        const limit = addDays(today, 3);
-        for (const p of projects) {
-            for (const inv of p.invoices) {
-                if (!isUnpaidInvoice(inv)) continue;
-                if (!inv.dueDate) continue;
-                const due = startOfDay(new Date(inv.dueDate + 'T12:00:00'));
-                if (due <= limit) rows.push({ invoice: inv, project: p });
-            }
-        }
-        rows.sort((a, b) => (a.invoice.dueDate || '').localeCompare(b.invoice.dueDate || ''));
-        return rows;
-    }, [projects, today]);
-
-    const overdueInvoices = useMemo(
-        () => invoiceAlerts.filter(({ invoice: inv }) => inv.dueDate && new Date(inv.dueDate + 'T12:00:00') < today),
-        [invoiceAlerts, today],
-    );
-
-    const weekDays = useMemo(() => {
-        const days: { label: string; iso: string; eventCount: number; invoiceDue: number }[] = [];
-        for (let i = 0; i < 7; i++) {
-            const d = addDays(today, i);
-            const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            const eventCount = events.filter((e: CalendarEvent) => e.date === iso).length;
-            let invoiceDue = 0;
-            for (const p of projects) {
-                for (const inv of p.invoices) {
-                    if (!isUnpaidInvoice(inv) || !inv.dueDate) continue;
-                    if (inv.dueDate === iso) invoiceDue += 1;
-                }
-            }
-            days.push({
-                label: d.toLocaleDateString('fr-CH', { weekday: 'short', day: 'numeric', month: 'short' }),
-                iso,
-                eventCount,
-                invoiceDue,
-            });
-        }
-        return days;
-    }, [events, projects, today]);
-
-    const topThree = useMemo(() => {
-        const items: { key: string; title: string; subtitle: string; onClick: () => void; tone: 'danger' | 'warning' | 'info' }[] = [];
-        if (overdueInvoices[0]) {
-            const { invoice: inv, project: p } = overdueInvoices[0];
-            items.push({
-                key: `inv-${inv.id}`,
-                title: `Facture en retard : ${inv.number}`,
-                subtitle: p.clientName,
-                onClick: () => navigate(`/client/${encodeURIComponent(p.id)}/invoice?invoiceId=${encodeURIComponent(inv.id)}`),
-                tone: 'danger',
-            });
-        }
-        if (overdueTasks[0]) {
-            const { task, projectName, projectId } = overdueTasks[0];
-            items.push({
-                key: `task-${task.id}`,
-                title: task.title,
-                subtitle: `Tâche en retard — ${projectName}`,
-                onClick: () => navigate(`/client/${encodeURIComponent(projectId)}`),
-                tone: 'warning',
-            });
-        }
-        for (const e of todayEvents) {
-            if (items.length >= 3) break;
-            items.push({
-                key: `ev-${e.id}`,
-                title: e.title,
-                subtitle: `Aujourd'hui · ${e.startTime || ''}`,
-                onClick: () => navigate('/'),
-                tone: 'info',
-            });
-        }
-        for (const row of urgentTasks) {
-            if (items.length >= 3) break;
-            if (items.some((it) => it.key === `task-${row.task.id}`)) continue;
-            items.push({
-                key: `task-${row.task.id}`,
-                title: row.task.title,
-                subtitle: `Priorité haute — ${row.projectName}`,
-                onClick: () => navigate(`/client/${encodeURIComponent(row.projectId)}`),
-                tone: 'warning',
-            });
-        }
-        for (const { invoice: inv, project: p } of invoiceAlerts) {
-            if (items.length >= 3) break;
-            if (items.some((it) => it.key === `inv-${inv.id}`)) continue;
-            items.push({
-                key: `inv-${inv.id}`,
-                title: `Échéance : ${inv.number}`,
-                subtitle: `${p.clientName} · ${inv.dueDate}`,
-                onClick: () => navigate(`/client/${encodeURIComponent(p.id)}/invoice?invoiceId=${encodeURIComponent(inv.id)}`),
-                tone: 'info',
-            });
-        }
-        return items.slice(0, 3);
-    }, [overdueInvoices, overdueTasks, todayEvents, urgentTasks, invoiceAlerts, navigate]);
-
-    const askFranck = (prompt?: string) => {
-        if (prompt) {
-            try {
-                sessionStorage.setItem('franck_seed_prompt', prompt);
-            } catch {
-                // ignore
-            }
-        }
-        setShowChat(true);
+    /* ---------------- La fournée ---------------- */
+    const [batch, setBatch] = useState<string[]>(() => readBatch(today));
+    const saveBatch = (ids: string[]) => {
+        localStorage.setItem(BATCH_KEY, JSON.stringify({ day: today, ids }));
+        setBatch(ids);
     };
+    useEffect(() => {
+        if (!isSuccess) return;
+        const stored = readBatch(today);
+        const known = new Set(projects.flatMap((p) => p.tasks.map((t) => t.id)));
+        if (stored.some((id) => known.has(id))) setBatch(stored);
+        else {
+            const ids = pickBatch(projects, today, 6);
+            if (ids.length) saveBatch(ids);
+        }
+    }, [isSuccess, projects, today]);
 
-    const openReminderEmail = (p: Project, inv: Invoice) => {
-        const to = clientEmail(p);
-        const amount = formatCurrency(inv.amount, 0);
-        const currency = inv.currency || 'CHF';
-        navigate('/emails', {
-            state: {
-                compose: {
-                    to,
-                    subject: `Relance facture ${inv.number} — ${p.clientName}`,
-                    body:
-                        `Bonjour,\n\n` +
-                        `Sauf erreur de ma part, la facture ${inv.number} (${amount} ${currency}) ` +
-                        `échue le ${inv.dueDate || '—'} est toujours en attente de règlement.\n\n` +
-                        `Merci de me confirmer la réception de ce message ou de procéder au paiement.\n\n` +
-                        `Cordialement,\nMarion`,
-                    invoiceHint: {
-                        projectId: p.id,
-                        invoiceId: inv.id,
-                        invoiceNumber: inv.number,
-                        clientName: p.clientName,
-                        amount: inv.amount,
-                        currency,
-                        dueDate: inv.dueDate,
-                    },
-                },
-            },
+    const updateProject = (id: string, change: (p: Project) => Project) => {
+        const current = queryClient.getQueryData<Project[]>(queryKeys.projects)?.find((p) => p.id === id);
+        if (!current) return;
+        saveProject.mutate({ project: change(current) }, {
+            onError: () => addNotification('Pas enregistré', `Le changement sur « ${current.clientName} » n'a pas pu être enregistré.`, 'error'),
         });
     };
 
-    const toneRing = (t: string) =>
-        t === 'danger'
-            ? 'border-rose-200 dark:border-rose-900/50 bg-rose-50/80 dark:bg-rose-950/20'
-            : t === 'warning'
-              ? 'border-amber-200 dark:border-amber-900/50 bg-amber-50/80 dark:bg-amber-950/20'
-              : 'border-sky-200 dark:border-sky-900/50 bg-sky-50/80 dark:bg-sky-950/20';
+    const tray: TrayItem[] = [
+        ...projects.flatMap((p) => p.tasks.filter((t) => batch.includes(t.id)).map((t) => ({
+            key: t.id,
+            title: t.title,
+            detail: t.dueDate && t.dueDate < today && !t.completed ? `${p.clientName}, en retard` : p.clientName,
+            done: t.completed,
+            toggle: () => updateProject(p.id, (fresh) => {
+                const tasks = fresh.tasks.map((x) => (x.id === t.id
+                    ? { ...x, completed: !t.completed, column: (t.completed ? 'todo' : 'done') as 'todo' | 'done' }
+                    : x));
+                return { ...fresh, tasks, progress: Math.round((tasks.filter((x) => x.completed).length / tasks.length) * 100) };
+            }),
+        }))),
+        ...todos.map((t) => ({
+            key: t.id, title: t.text, detail: t.remindAt ? `${t.category}, ${t.remindAt}` : t.category || 'Perso', done: t.done,
+            toggle: () => toggleTodo(t.id),
+        })),
+    ];
+    const left = tray.filter((t) => !t.done).length;
+    const endRef = useRef<HTMLDialogElement>(null);
+
+    const bake = (item: TrayItem, el: HTMLElement) => {
+        item.toggle();
+        if (item.done) return;
+        const bun = el.querySelector('svg'), calm = isCalm();
+        if (bun) {
+            bakeBun(bun);
+            window.setTimeout(() => { burst(bun, 'mix', 10); speak(bun, anyOf(perso.done)); }, calm ? 0 : 850);
+        }
+        if (left === 1) {
+            // Toute la plaque fait la vague avant la fête.
+            if (!calm) el.parentElement?.querySelectorAll('svg').forEach((s, i) => window.setTimeout(() => hop(s), 1500 + i * 110));
+            window.setTimeout(() => { endRef.current?.showModal(); rain(); }, calm ? 0 : 2500);
+        }
+    };
+
+    const [draft, setDraft] = useState('');
+    const addToTray = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!draft.trim()) return;
+        addTodo({ text: draft.trim(), done: false, category: 'Perso' });
+        setDraft('');
+    };
+
+    const nextBatch = pickBatch(projects, today, 4, batch);
+
+    /* ---------------- À encaisser ---------------- */
+    const [standalone, setStandalone] = useState(loadStandaloneInvoices);
+    const invoiceModalOpen = useUIStore((s) => s.showGlobalInvoiceModal);
+    useEffect(() => { if (!invoiceModalOpen) setStandalone(loadStandaloneInvoices()); }, [invoiceModalOpen]);
+
+    const { toCollect, drafts, total } = useMemo(() => {
+        const rows: InvoiceRow[] = [
+            ...projects.flatMap((project) => project.invoices.map((invoice) => ({ invoice, project }))),
+            ...standalone.map((invoice) => ({ invoice })),
+        ].filter(({ invoice }) => isUnpaidInvoice(invoice));
+        const issued = rows
+            .filter(({ invoice }) => invoice.status !== 'Draft')
+            .sort((a, b) => (a.invoice.dueDate || '9').localeCompare(b.invoice.dueDate || '9'));
+        return {
+            toCollect: issued,
+            drafts: rows.length - issued.length,
+            total: issued.reduce((sum, { invoice }) => sum + remainingDue(invoice), 0),
+        };
+    }, [projects, standalone]);
+
+    const putInvoice = (invoice: Invoice, project?: Project) => {
+        if (project) {
+            updateProject(project.id, (p) => ({ ...p, invoices: p.invoices.map((i) => (i.id === invoice.id ? invoice : i)) }));
+        } else {
+            upsertStandaloneInvoice(invoice);
+            setStandalone(loadStandaloneInvoices());
+        }
+    };
+
+    const collect = ({ invoice, project }: InvoiceRow, el: Element) => {
+        burst(el, 'pommes', 14);
+        speak(el, anyOf(perso.paid).replace('{montant}', `${formatCurrency(remainingDue(invoice), 0)} ${invoice.currency || 'CHF'}`));
+        const at = new Date().toISOString();
+        putInvoice(appendAudit({ ...invoice, status: 'Paid', paidAt: at }, { action: 'pay', actor: 'Marion' }), project);
+        pushUndo({ description: `Facture ${invoice.number} encaissée`, restore: () => putInvoice(invoice, project) });
+    };
+
+    const remind = ({ invoice, project }: InvoiceRow) => navigate('/emails', {
+        state: {
+            compose: {
+                to: project?.profile?.email || '',
+                subject: `Relance facture ${invoice.number}`,
+                body:
+                    `Bonjour,\n\nSauf erreur de ma part, la facture ${invoice.number} ` +
+                    `(${formatCurrency(remainingDue(invoice), 2)} ${invoice.currency || 'CHF'}), échue le ` +
+                    `${new Date(`${invoice.dueDate}T12:00:00`).toLocaleDateString('fr-CH')}, est toujours en attente de règlement.\n\n` +
+                    `Merci de me confirmer la réception de ce message ou de procéder au paiement.\n\nCordialement,\nMarion`,
+                invoiceHint: {
+                    projectId: project?.id, invoiceId: invoice.id, invoiceNumber: invoice.number,
+                    clientName: project?.clientName || invoice.clientDisplayName, amount: remainingDue(invoice),
+                    currency: invoice.currency || 'CHF', dueDate: invoice.dueDate,
+                },
+            },
+        },
+    });
+
+    const openInvoice = ({ invoice, project }: InvoiceRow) => {
+        const ui = useUIStore.getState();
+        ui.setCurrentInvoiceToEdit({ invoice, project });
+        ui.setShowGlobalInvoiceModal(true);
+    };
+
+    /* ---------------- Agenda et Franck ---------------- */
+    const todayEvents = events
+        .filter((e: CalendarEvent) => e.date === today)
+        .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+
+    const [question, setQuestion] = useState('');
+    const submitQuestion = (e: React.FormEvent) => {
+        e.preventDefault();
+        askFranck(question.trim());
+        setQuestion('');
+    };
+    const late = toCollect.find(({ invoice }) => effectiveStatus(invoice) === 'Overdue');
+    const ideas = [
+        "Que dois-je faire en priorité aujourd'hui ?",
+        late ? `Prépare une relance pour ${late.project?.clientName || late.invoice.clientDisplayName}` : 'Comment vont mes finances ?',
+        'Crée une facture',
+        'Ajoute un rendez-vous',
+    ];
 
     return (
-        <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-4xl mx-auto space-y-8 pb-16">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-serif font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                        <Sun className="text-brand-orange" size={28} /> Ma journée
-                    </h1>
-                    <p className="text-slate-500 dark:text-slate-400 mt-1">
-                        {today.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                    </p>
-                </div>
-                <div className="flex flex-wrap gap-2 self-start sm:self-auto">
-                    <button
-                        type="button"
-                        onClick={() => setShowMondayBriefing(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-orange-50 text-brand-orange border border-orange-200 hover:bg-orange-100 transition-colors"
-                    >
-                        <Sparkles size={14} /> Briefing
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => askFranck('Qu’est-ce que je dois faire en priorité aujourd’hui ?')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 transition-colors"
-                    >
-                        <Bot size={14} /> Franck
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => navigate('/emails')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors"
-                    >
-                        <Mail size={14} /> Emails
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => navigate('/finances')}
-                        className="text-sm font-semibold text-brand-orange hover:underline px-2"
-                    >
-                        Finances
-                    </button>
-                </div>
-            </div>
-
-            <section className="rounded-2xl border border-violet-200/70 dark:border-violet-900/40 bg-violet-50/40 dark:bg-violet-950/20 p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-violet-500 mb-2 flex items-center gap-1">
-                    <MessageCircle size={12} /> Demande rapide à Franck
-                </p>
-                <div className="flex flex-wrap gap-2">
-                    {[
-                        'Qu’est-ce que je dois faire en priorité aujourd’hui ?',
-                        'Résume mon agenda et mes factures en retard',
-                        overdueInvoices[0]
-                            ? `Prépare une relance pour ${overdueInvoices[0].project.clientName}`
-                            : 'Aide-moi à planifier ma journée',
-                    ].map((prompt) => (
-                        <button
-                            key={prompt}
-                            type="button"
-                            onClick={() => askFranck(prompt)}
-                            className="text-xs px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-800 text-violet-800 dark:text-violet-200 hover:border-violet-400 transition-colors"
-                        >
-                            {prompt}
-                        </button>
-                    ))}
+        <div className="pb-10">
+            <section className="chausson-hero">
+                <div className="chausson-wrap grid lg:grid-cols-2 items-end gap-5">
+                    <div className="self-center py-6 lg:pb-10">
+                        <h1 className="text-[42px] lg:text-[62px] leading-[1.02] text-balance">{ofTheDay(evening ? perso.evening : perso.hello)}</h1>
+                        <p className="mt-3 text-xl">
+                            {tray.length === 0
+                                ? perso.empty
+                                : left
+                                  ? `Encore ${left} chausson${left > 1 ? 's' : ''} à dorer aujourd'hui.`
+                                  : perso.allDone}
+                        </p>
+                    </div>
+                    <Duo asleep={evening} words={perso.words} sleepWords={perso.asleep} />
                 </div>
             </section>
+            <div className="vichy relative z-10"><Parade asleep={evening} words={evening ? perso.asleep : perso.words} /></div>
+            <div className="mt-6"><MonthlyMaintenanceBanner projects={projects} /></div>
 
-            <section>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3">Trois priorités</h2>
-                {topThree.length === 0 ? (
-                    <p className="text-slate-500 dark:text-slate-400 text-sm">Rien d&apos;urgent détecté. Profite-en pour avancer un projet créatif.</p>
-                ) : (
-                    <ul className="space-y-3">
-                        {topThree.map((it) => (
-                            <li key={it.key}>
-                                <button
-                                    type="button"
-                                    onClick={it.onClick}
-                                    className={`w-full text-left rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 transition hover:brightness-[1.02] ${toneRing(it.tone)}`}
-                                >
-                                    <div>
-                                        <p className="font-semibold text-slate-800 dark:text-slate-100">{it.title}</p>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400">{it.subtitle}</p>
-                                    </div>
-                                    <ChevronRight size={18} className="text-slate-400 shrink-0" />
-                                </button>
-                            </li>
+            <Night evening={evening} />
+
+            <section className="mt-9">
+                <div className="chausson-title">
+                    <h2>La fournée du jour</h2>
+                    {tray.length > 0 && <span>{left ? `${tray.length - left} sur ${tray.length} dorés` : 'Tout est doré'}</span>}
+                </div>
+                <div className="rounded-[34px] bg-orange-100 dark:bg-slate-900 p-4 md:p-5">
+                    {tray.length === 0 && (
+                        <p className="px-2 pb-4 text-lg">Ajoute une première tâche ci-dessous, ou demande à Franck de la noter.</p>
+                    )}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        {tray.map((item, i) => (
+                            <button
+                                key={item.key}
+                                type="button"
+                                aria-pressed={item.done}
+                                onClick={(e) => bake(item, e.currentTarget)}
+                                style={{ animationDelay: `${Math.min(i, 9) * 80}ms` }}
+                                className="chausson-pose group flex flex-col items-center text-center rounded-3xl px-2 pt-3 pb-4 hover:bg-white/60 dark:hover:bg-slate-800"
+                            >
+                                <Bun raw={!item.done} className="w-[86%] max-w-[140px] chausson-gigote" />
+                                <span className="mt-2 text-lg font-extrabold leading-tight line-clamp-3">{item.title}</span>
+                                <span className="text-[15px] text-slate-500 dark:text-slate-300">{item.detail}</span>
+                                <span className={`mt-2 rounded-2xl px-4 py-1.5 text-[15px] font-extrabold ${item.done ? 'bg-white text-emerald-600' : 'bg-brand-orange text-white'}`}>
+                                    {item.done ? 'Fait' : 'À faire'}
+                                </span>
+                            </button>
                         ))}
-                    </ul>
-                )}
+                    </div>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <form onSubmit={addToTray} className="flex flex-1 min-w-[260px] gap-2">
+                            <input
+                                value={draft}
+                                onChange={(e) => setDraft(e.target.value)}
+                                aria-label="Nouvelle tâche"
+                                placeholder="Ajouter une tâche"
+                                className="flex-1 min-w-0 h-12 px-4"
+                            />
+                            <button type="submit" className="chausson-btn" aria-label="Ajouter la tâche"><Plus size={20} /></button>
+                        </form>
+                        {left === 0 && nextBatch.length > 0 && (
+                            <button type="button" className="chausson-btn-soft" onClick={() => saveBatch([...batch, ...nextBatch])}>Encore une fournée</button>
+                        )}
+                        <button type="button" className="chausson-btn-soft" onClick={() => setShowTodoPanel(true)}>Ouvrir ma to-do</button>
+                    </div>
+                </div>
             </section>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <section className="rounded-3xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 p-5">
-                    <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2 mb-3">
-                        <Calendar size={18} className="text-brand-orange" /> Agenda du jour
-                    </h3>
-                    {todayEvents.length === 0 ? (
-                        <p className="text-sm text-slate-500">Aucun événement prévu aujourd&apos;hui.</p>
-                    ) : (
-                        <ul className="space-y-2">
+            <div className="mt-10 grid lg:grid-cols-[1.65fr_1fr] gap-10">
+                <section className="min-w-0">
+                    <div className="chausson-title">
+                        <h2>À encaisser</h2>
+                        <span>{total > 0 ? `${formatCurrency(total, 0)} CHF` : 'Tout est payé'}</span>
+                    </div>
+                    {toCollect.slice(0, 6).map((row) => {
+                        const overdue = effectiveStatus(row.invoice) === 'Overdue';
+                        return (
+                            <div key={row.invoice.id} className="flex flex-wrap items-center gap-3 py-3.5 border-t-2 border-orange-100 dark:border-slate-800">
+                                <button type="button" onClick={() => openInvoice(row)} className="flex-1 min-w-[170px] text-left hover:underline">
+                                    <span className="block text-lg font-extrabold">{row.project?.clientName || row.invoice.clientDisplayName || 'Sans dossier'}</span>
+                                    <span className={`block text-[15px] ${overdue ? 'font-bold text-red-600 dark:text-red-300' : 'text-slate-500 dark:text-slate-300'}`}>
+                                        {row.invoice.number}, {dueLabel(row.invoice.dueDate, today).replace(/^./, (c) => c.toLowerCase())}
+                                    </span>
+                                </button>
+                                <strong className="chausson-display text-[21px] whitespace-nowrap">
+                                    {formatCurrency(remainingDue(row.invoice), 0)} {row.invoice.currency || 'CHF'}
+                                </strong>
+                                {overdue && <button type="button" className="chausson-btn-soft" onClick={() => remind(row)}>Relancer</button>}
+                                <button type="button" className="chausson-btn-honey" onClick={(e) => collect(row, e.currentTarget)}>Encaisser</button>
+                            </div>
+                        );
+                    })}
+                    <div className="mt-4 mb-6 flex flex-wrap gap-3">
+                        <button type="button" className="chausson-btn" onClick={() => void newInvoice()}><Plus size={20} /> Nouvelle facture</button>
+                        <button type="button" className="chausson-btn-soft" onClick={() => navigate('/finances')}>
+                            {drafts ? `Facturation, ${drafts} brouillon${drafts > 1 ? 's' : ''} à envoyer` : 'Toute la facturation'}
+                        </button>
+                    </div>
+                    <YachtBar projects={projects} standaloneInvoices={standalone} onOpenFinances={() => navigate('/finances')} />
+                </section>
+
+                <div className="min-w-0 space-y-10">
+                    <section className="chausson-franck">
+                        <button type="button" onClick={() => askFranck()} aria-label="Ouvrir la discussion avec Franck" className="chausson-chef relative mx-auto mt-11 block w-32">
+                            <img src={franckAvatar} alt="" className="w-32 h-32 rounded-full object-cover" />
+                            <Toque className="chausson-chef-toque absolute w-24 left-4 -top-[50px]" />
+                        </button>
+                        <h2 className="mt-3">Franck, chef pâtissier</h2>
+                        <p className="mt-1 font-bold">{ofTheDay(perso.franck)}</p>
+                        <form onSubmit={submitQuestion} className="mt-4 flex gap-2">
+                            <input
+                                value={question}
+                                onChange={(e) => setQuestion(e.target.value)}
+                                aria-label="Demande à Franck"
+                                placeholder="Demande à Franck"
+                                className="flex-1 min-w-0 h-12 px-4"
+                            />
+                            <button type="submit" className="chausson-btn" aria-label="Envoyer à Franck"><Send size={19} /></button>
+                        </form>
+                        <div className="mt-3 flex flex-wrap justify-center gap-2">
+                            {ideas.map((idea) => (
+                                <button key={idea} type="button" onClick={() => askFranck(idea)} className="rounded-2xl bg-white/70 hover:bg-white px-3.5 py-2 text-[15px] font-bold">
+                                    {idea}
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+
+                    <section>
+                        <div className="chausson-title">
+                            <h2>Aujourd'hui</h2>
+                            <span>{now.toLocaleDateString('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                        </div>
+                        {todayEvents.length === 0 && <p className="text-lg">Aucun rendez-vous.</p>}
+                        <ul>
                             {todayEvents.map((e) => (
-                                <li key={e.id}>
-                                    <button
-                                        type="button"
-                                        onClick={() => navigate('/')}
-                                        className="w-full text-sm text-slate-700 dark:text-slate-200 flex justify-between gap-2 hover:text-brand-orange text-left"
-                                    >
-                                        <span>{e.title}</span>
-                                        <span className="text-slate-400 tabular-nums">{e.startTime}</span>
-                                    </button>
+                                <li key={e.id} className="flex gap-4 py-2.5 border-t-2 border-orange-100 dark:border-slate-800 text-lg">
+                                    <span className="font-extrabold tabular-nums">{e.startTime}</span><span>{e.title}</span>
                                 </li>
                             ))}
                         </ul>
-                    )}
-                </section>
-
-                <section className="rounded-3xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 p-5">
-                    <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2 mb-3">
-                        <FileText size={18} className="text-emerald-500" /> Factures (3 jours)
-                    </h3>
-                    {invoiceAlerts.length === 0 ? (
-                        <p className="text-sm text-slate-500">Aucune échéance dans les 3 prochains jours.</p>
-                    ) : (
-                        <ul className="space-y-2 max-h-56 overflow-y-auto">
-                            {invoiceAlerts.slice(0, 12).map(({ invoice: inv, project: p }) => {
-                                const late = !!(inv.dueDate && new Date(inv.dueDate + 'T12:00:00') < today);
-                                return (
-                                    <li key={inv.id} className="flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => navigate(`/client/${encodeURIComponent(p.id)}/invoice?invoiceId=${encodeURIComponent(inv.id)}`)}
-                                            className="flex-1 text-left text-sm flex justify-between gap-2 hover:text-brand-orange min-w-0"
-                                        >
-                                            <span className="truncate">
-                                                {p.clientName} · {inv.number}
-                                                {late ? ' · retard' : ''}
-                                            </span>
-                                            <span className="text-slate-400 shrink-0">
-                                                {inv.dueDate} · {formatCurrency(inv.amount, 0)} {inv.currency || 'CHF'}
-                                            </span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => openReminderEmail(p, inv)}
-                                            className="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-200"
-                                            title="Préparer un email de relance"
-                                        >
-                                            Relancer
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
-                </section>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                            <button type="button" className="chausson-btn-soft" onClick={() => setShowAgendaModal(true)}>Ouvrir l'agenda</button>
+                            <button type="button" className="chausson-btn-soft" onClick={() => setShowMondayBriefing(true)}>Briefing de Franck</button>
+                        </div>
+                    </section>
+                </div>
             </div>
 
-            <section className="rounded-3xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 p-5">
-                <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2 mb-4">
-                    <CheckSquare size={18} className="text-violet-500" /> Cette semaine
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-                    {weekDays.map((d) => (
-                        <button
-                            key={d.iso}
-                            type="button"
-                            onClick={() => navigate('/')}
-                            className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/50 p-2 text-center hover:border-brand-orange/40 transition-colors"
-                        >
-                            <p className="text-[10px] font-bold text-slate-400 uppercase leading-tight">{d.label}</p>
-                            <p className="text-xs mt-1 text-slate-600 dark:text-slate-300">
-                                {d.eventCount ? `${d.eventCount} év.` : '—'}
-                            </p>
-                            <p className="text-[10px] text-amber-600 dark:text-amber-400">{d.invoiceDue ? `${d.invoiceDue} fact.` : ''}</p>
-                        </button>
-                    ))}
+            <dialog ref={endRef} className="chausson-end">
+                <div className="chausson-hug">
+                    <Bun hat="toque" slippers="var(--slip)" className="w-[46%] -mr-[5%] chausson-calin heureux" />
+                    <Bun hat="pomme" slippers="var(--slip2)" className="w-[46%] chausson-calin heureux" />
                 </div>
-            </section>
-
-            {(overdueTasks.length > 0 || urgentTasks.length > 0) && (
-                <section className="rounded-3xl border border-amber-200/80 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20 p-5">
-                    <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2 mb-3">
-                        <AlertTriangle size={18} className="text-amber-500" /> Tâches à traiter
-                    </h3>
-                    <ul className="space-y-2 text-sm">
-                        {[...overdueTasks.slice(0, 6), ...urgentTasks.filter((u) => !overdueTasks.some((o) => o.task.id === u.task.id)).slice(0, 4)].map(
-                            ({ task, projectName, projectId }) => (
-                                <li key={task.id}>
-                                    <button type="button" className="text-left hover:underline w-full" onClick={() => navigate(`/client/${encodeURIComponent(projectId)}`)}>
-                                        <span className="font-medium text-slate-800 dark:text-slate-100">{task.title}</span>
-                                        <span className="text-slate-500"> — {projectName}</span>
-                                    </button>
-                                </li>
-                            ),
-                        )}
-                    </ul>
-                </section>
-            )}
+                <div className="p-7">
+                    <h2>{perso.endTitle}</h2>
+                    {perso.endNote && <p className="mt-3 text-lg">{perso.endNote}</p>}
+                    <button type="button" className="chausson-btn mt-5" onClick={() => endRef.current?.close()}>{perso.endButton}</button>
+                </div>
+            </dialog>
         </div>
     );
 };

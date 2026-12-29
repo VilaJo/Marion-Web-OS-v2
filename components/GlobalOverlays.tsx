@@ -6,7 +6,8 @@
  *           floating chat button, scroll-to-top, PWA prompt, BugReporter, WhatsNew.
  */
 
-import React, { Suspense, useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUIStore, useProjectStore, useNotificationStore } from '../stores';
 import { Modal } from './Shared';
@@ -16,12 +17,17 @@ import { useGoogleCalendarEvents } from '../services/queries';
 
 import {
     Bot, Sparkles, Heart,
-    MessageCircle, Wand2,
+    Wand2,
     ArrowUp, UploadCloud,
     Layers, Calendar, CheckSquare, FolderOpen,
     LifeBuoy, Mail, RefreshCw, Power,
 } from 'lucide-react';
 import { TodoPanel } from './TodoPanel';
+import { Toque, rain, speak } from './chausson/art';
+import { usePerso } from '../hooks/usePerso';
+import { useNewInvoice } from '../hooks/useNewInvoice';
+import { useTodoStore } from '../stores/useTodoStore';
+import franckAvatar from '../assets/franck-avatar.png';
 
 declare const confetti: any;
 
@@ -56,6 +62,34 @@ export const GlobalOverlays: React.FC<GlobalOverlaysProps> = ({ projects, events
     const queryClient = useQueryClient();
 
     const { data: gcalEvents = [] } = useGoogleCalendarEvents();
+    const navigate = useNavigate();
+    const isHome = useLocation().pathname === '/'; // l'accueil a déjà la carte de Franck
+    const newInvoice = useNewInvoice();
+    const todos = useTodoStore((s) => s.todos);
+    const { secrets, rain: rainWord } = usePerso();
+
+    // Mot secret tapé hors d'un champ : pluie de chaussons.
+    useEffect(() => {
+        let typed = '';
+        const onKey = (e: KeyboardEvent) => {
+            const el = e.target as HTMLElement;
+            if (e.key.length !== 1 || el.closest?.('input, textarea, select, [contenteditable]')) return;
+            typed = (typed + e.key.toLowerCase()).slice(-20);
+            if (secrets.some((word) => typed.endsWith(word))) { typed = ''; rain(); speak(document.querySelector('.chausson-header')!, rainWord); }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [secrets, rainWord]);
+
+    /** Franck ouvre un écran : une adresse, ou une fenêtre (modal:…). */
+    const openScreen = (target: string) => {
+        const ui = useUIStore.getState();
+        if (target === 'modal:invoice') return void newInvoice();
+        if (target === 'modal:agenda') return ui.setShowAgendaModal(true);
+        if (target === 'modal:todo') return ui.setShowTodoPanel(true);
+        if (target === 'modal:notes') return ui.setShowNotes(true);
+        navigate(target);
+    };
 
     const mergedEvents = useMemo(() => {
         const localIds = new Set(events.filter(e => e.googleEventId).map(e => e.googleEventId));
@@ -73,6 +107,12 @@ export const GlobalOverlays: React.FC<GlobalOverlaysProps> = ({ projects, events
                     projects={projects}
                     events={mergedEvents}
                     queryClient={queryClient}
+                    todos={todos}
+                    onOpenScreen={openScreen}
+                    onAddTodo={(todo) => {
+                        useTodoStore.getState().addTodo(todo);
+                        addNotification('Tâche ajoutée', `Franck a noté « ${todo.text} » dans ta to-do.`, 'success');
+                    }}
                     onAddEvent={(event) => {
                         useProjectStore.getState().addEvent(event);
                         addNotification('Événement ajouté', `Franck a ajouté "${event.title}" à ton agenda`, 'success');
@@ -169,15 +209,18 @@ export const GlobalOverlays: React.FC<GlobalOverlaysProps> = ({ projects, events
             )}
 
             {/* Floating Chat Button */}
-            {!showChat && (
+            {!showChat && !isHome && (
                 <button
                     id="chat-btn"
+                    type="button"
                     onClick={() => setShowChat(true)}
-                    className="fixed bottom-8 right-8 z-50 w-14 h-14 bg-eonora-gradient text-white rounded-full shadow-[0_4px_20px_rgba(74,114,196,0.4)] flex items-center justify-center hover:scale-110 hover:rotate-3 transition-all duration-300 group border-2 border-white dark:border-slate-800"
-                    title="Parler à Franck"
+                    className="chausson-float group"
                 >
-                    <div className="absolute inset-0 bg-white/20 rounded-full animate-ping opacity-0 group-hover:opacity-50"></div>
-                    <MessageCircle size={28} className="fill-white/20" />
+                    <span className="relative block w-14 h-14">
+                        <img src={franckAvatar} alt="" className="w-14 h-14 rounded-full object-cover" />
+                        <Toque className="absolute w-11 left-1.5 -top-[23px] group-hover:-rotate-6 transition-transform" />
+                    </span>
+                    <span>Demander à Franck</span>
                 </button>
             )}
 
@@ -185,7 +228,7 @@ export const GlobalOverlays: React.FC<GlobalOverlaysProps> = ({ projects, events
             {showScrollTop && (
                 <button
                     onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                    className="fixed bottom-8 right-28 z-40 w-11 h-11 rounded-full bg-white/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-600/50 shadow-lg flex items-center justify-center text-slate-500 hover:text-brand-orange transition-all"
+                    className="fixed bottom-6 left-6 z-40 w-11 h-11 rounded-full bg-white/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-600/50 shadow-lg flex items-center justify-center text-slate-500 hover:text-brand-orange transition-all"
                 >
                     <ArrowUp size={18} />
                 </button>
@@ -231,7 +274,7 @@ export const GlobalOverlays: React.FC<GlobalOverlaysProps> = ({ projects, events
                                 <div>
                                     <p className="font-bold text-sm text-slate-700 dark:text-slate-200 mb-1">Franck ne répond pas / bulle rouge</p>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                                        Vérifie ta clé Gemini dans Paramètres → IA. Si l'app entière est bloquée, c'est le serveur qui est éteint (voir « Marion ne se connecte pas » ci-dessous).
+                                        Vérifie la clé de Franck dans Paramètres → IA. Si l'app entière est bloquée, c'est le serveur qui est éteint (voir « Marion ne se connecte pas » ci-dessous).
                                     </p>
                                 </div>
                             </div>

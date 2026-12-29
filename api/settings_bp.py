@@ -4,6 +4,7 @@ Settings persisted on disk (e.g. DATA_PATH via .env.local).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from flask import Blueprint, request, jsonify
@@ -33,6 +34,18 @@ def _resolved_saved_path_hint(raw: str | None) -> str | None:
     if not ok:
         return None
     return str(p)
+
+
+PERSO_FILE = Path(__file__).resolve().parent.parent / "perso.json"
+
+
+@settings_bp.route("/perso", methods=["GET"])
+def get_perso():
+    """Petits mots personnels : fichier local, jamais dans le dépôt public."""
+    try:
+        return jsonify(json.loads(PERSO_FILE.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return jsonify({})
 
 
 @settings_bp.route("/client-data-path", methods=["GET"])

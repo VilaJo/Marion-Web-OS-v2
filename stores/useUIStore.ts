@@ -163,10 +163,10 @@ export const useUIStore = create<UIState>((set, get) => ({
     accentColor: (() => {
         // Studio v1: accent CTA principal = rose Eonora (Stability discipline).
         const stored = localStorage.getItem('marion_accent');
-        if (!stored || stored === 'orange' || stored === '#FF7E5F') return '#b05070';
+        if (!stored || stored === 'orange' || stored === '#FF7E5F') return '#D42A3C';
         const studio = localStorage.getItem('marion_theme_studio_v1');
-        if (studio === '1' && stored === '#7C9A7E' && !localStorage.getItem('marion_accent_user_set')) {
-            return '#b05070';
+        if (studio === '1' && stored === '#A05C08' && !localStorage.getItem('marion_accent_user_set')) {
+            return '#D42A3C';
         }
         return stored;
     })(),

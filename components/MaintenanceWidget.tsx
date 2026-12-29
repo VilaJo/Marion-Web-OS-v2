@@ -124,11 +124,11 @@ export const MaintenanceWidget: React.FC<MaintenanceWidgetProps> = ({ project, o
         <Card className="relative overflow-hidden">
             <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xl font-serif flex items-center gap-2">
-                    <Clock size={20} className="text-[#4a72c4]" /> Maintenance
+                    <Clock size={20} className="text-[#9A4A6B]" /> Maintenance
                 </h3>
                 <button
                     onClick={() => (isEditing ? handleSave() : setIsEditing(true))}
-                    className="text-xs text-[#4a72c4] hover:underline flex items-center gap-1"
+                    className="text-xs text-[#9A4A6B] hover:underline flex items-center gap-1"
                 >
                     {isEditing ? (
                         <>
@@ -148,17 +148,17 @@ export const MaintenanceWidget: React.FC<MaintenanceWidgetProps> = ({ project, o
                 onClick={toggleActive}
                 className={`w-full mb-3 flex items-center justify-between px-3 py-2.5 rounded-lg border transition-colors ${
                     editData.active
-                        ? 'border-[#4a72c4]/40 bg-[#4a72c4]/10'
+                        ? 'border-[#9A4A6B]/40 bg-[#9A4A6B]/10'
                         : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40'
                 }`}
             >
                 <span className="flex items-center gap-2 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    <Power size={16} className={editData.active ? 'text-[#4a72c4]' : 'text-slate-400'} />
+                    <Power size={16} className={editData.active ? 'text-[#9A4A6B]' : 'text-slate-400'} />
                     Maintenance {editData.active ? 'active' : 'inactive'}
                 </span>
                 <span
                     className={`relative w-10 h-6 rounded-full transition-colors ${
-                        editData.active ? 'bg-[#4a72c4]' : 'bg-slate-300 dark:bg-slate-600'
+                        editData.active ? 'bg-[#9A4A6B]' : 'bg-slate-300 dark:bg-slate-600'
                     }`}
                 >
                     <span
@@ -195,7 +195,7 @@ export const MaintenanceWidget: React.FC<MaintenanceWidgetProps> = ({ project, o
                             onClick={() => setEditData({ ...editData, mode: 'offered' })}
                             className={`flex-1 px-2 py-2 text-xs font-medium ${
                                 editData.mode === 'offered'
-                                    ? 'bg-[#4a72c4] text-white'
+                                    ? 'bg-[#9A4A6B] text-white'
                                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
                             }`}
                         >
@@ -206,7 +206,7 @@ export const MaintenanceWidget: React.FC<MaintenanceWidgetProps> = ({ project, o
                             onClick={() => setEditData({ ...editData, mode: 'billing' })}
                             className={`flex-1 px-2 py-2 text-xs font-medium ${
                                 editData.mode === 'billing'
-                                    ? 'bg-[#4a72c4] text-white'
+                                    ? 'bg-[#9A4A6B] text-white'
                                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
                             }`}
                         >

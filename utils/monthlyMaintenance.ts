@@ -2,6 +2,8 @@
  * Rappel mensuel maintenance (le 25) — helpers purs.
  */
 
+import { saved } from './serverStore';
+
 export const MONTHLY_MAINTENANCE_STORAGE_KEY = 'marion_monthly_maintenance_v1';
 
 export interface MonthlyMaintenanceState {
@@ -59,6 +61,7 @@ export function loadMonthlyMaintenanceState(): MonthlyMaintenanceState {
 
 export function persistMonthlyMaintenanceState(state: MonthlyMaintenanceState): void {
     localStorage.setItem(MONTHLY_MAINTENANCE_STORAGE_KEY, JSON.stringify(state));
+    saved('monthly_maintenance');
 }
 
 export function formatMonthLabel(monthKey: string, locale = 'fr-CH'): string {

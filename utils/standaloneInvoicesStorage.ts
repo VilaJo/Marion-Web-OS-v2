@@ -1,4 +1,5 @@
 import type { Invoice } from '../types';
+import { saved } from './serverStore';
 
 const STORAGE_KEY = 'marion_standalone_invoices_v1';
 
@@ -16,6 +17,7 @@ export function loadStandaloneInvoices(): Invoice[] {
 function persist(list: Invoice[]): void {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        saved('standalone_invoices');
     } catch {
         /* quota / private mode */
     }

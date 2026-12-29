@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Mark } from './chausson/Logo';
 import { TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Clock, Sparkles, Pizza, Ship, Mic, ListTodo, Pencil, Trash2, Check, X } from 'lucide-react';
 import { Project, Invoice } from '../types';
 import { Card } from './Shared';
 import { formatCurrency, invoiceEffectiveAmount } from '../utils';
 import { isUnpaidInvoice } from '../utils/invoiceEngine';
 import { useExpenses } from '../services/queries';
+import { trashCopy } from '../services/trash';
 import { useTodoStore, TodoCategory } from '../stores/useTodoStore';
 
 interface FinancialHealthWidgetProps {
@@ -90,6 +92,8 @@ export const FinancialHealthWidget: React.FC<FinancialHealthWidgetProps> = ({
     };
 
     const deleteTodo = (id: string) => {
+        const todo = todos.find((t) => t.id === id);
+        if (todo) void trashCopy('tache', todo.text, todo);
         removeTodo(id);
         if (editingTodoId === id) setEditingTodoId(null);
     };
@@ -473,11 +477,7 @@ export const FinancialHealthWidget: React.FC<FinancialHealthWidgetProps> = ({
                             <div className="absolute inset-3 rounded-full border-4 border-transparent border-b-brand-orange border-l-pink-400 animate-[spin_3s_linear_infinite_reverse]" />
                             {/* Logo */}
                             <div className="w-14 h-14 relative z-10 animate-pulse">
-                                <img 
-                                    src="/logo-eonora-mark.png" 
-                                    alt="Eonora" 
-                                    className="w-full h-full object-contain drop-shadow-lg" 
-                                />
+                                <Mark className="w-full" />
                             </div>
                         </div>
                         <p className="text-xs font-medium text-slate-500 dark:text-slate-300">

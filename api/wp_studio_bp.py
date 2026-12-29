@@ -87,7 +87,7 @@ def _gemini_multimodal_json(parts: list[dict[str, Any]], prompt: str) -> dict:
     content_parts.append(genai_types.Part.from_text(text=prompt))
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=[genai_types.Content(role="user", parts=content_parts)],
         config=genai_types.GenerateContentConfig(
             temperature=0.3,
@@ -106,7 +106,7 @@ def _gemini_check() -> Optional[tuple]:
     """Standard guard returning a 503 response if Gemini isn't configured."""
     if not is_configured() or get_client() is None:
         return jsonify({
-            "error": "Gemini n'est pas configuré. Va dans Settings → IA & Assistants pour ajouter ta clé."
+            "error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."
         }), 503
     return None
 

@@ -45,7 +45,7 @@ export const TodoWidget: React.FC = () => {
                 className="w-full flex items-center justify-between px-3 py-2 border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors text-left"
             >
                 <div className="flex items-center gap-2">
-                    <ListTodo size={14} className="text-[#2AADA0]" />
+                    <ListTodo size={14} className="text-[#3B8A4B]" />
                     <span className="text-sm font-bold text-slate-700 dark:text-slate-300">
                         To-do du jour
                     </span>
@@ -60,7 +60,7 @@ export const TodoWidget: React.FC = () => {
                     onClick={() => setShowTodoPanel(true)}
                     className="w-full px-3 py-3 flex items-center gap-2 text-xs text-slate-400 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 text-left"
                 >
-                    <CheckCircle2 size={14} className="text-[#7C9A7E]" />
+                    <CheckCircle2 size={14} className="text-[#A05C08]" />
                     Calendrier vide — clique pour ajouter une tâche
                 </button>
             ) : (
@@ -86,7 +86,7 @@ export const TodoWidget: React.FC = () => {
                                             type="checkbox"
                                             checked={false}
                                             onChange={() => toggleTodo(todo.id)}
-                                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#7C9A7E] focus:ring-[#7C9A7E] shrink-0"
+                                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#A05C08] focus:ring-[#A05C08] shrink-0"
                                         />
                                         <button
                                             type="button"

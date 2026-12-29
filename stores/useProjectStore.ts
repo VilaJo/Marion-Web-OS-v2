@@ -10,6 +10,7 @@
 
 import { create } from 'zustand';
 import { Project, ProjectStatus, CalendarEvent, Activity, ActivityType } from '../types';
+import { saved } from '../utils/serverStore';
 
 // ---------------------------------------------------------------------------
 // Persistence Helpers
@@ -20,19 +21,22 @@ const ACTIVITIES_KEY = 'marion_activities';
 
 const persistEvents = (events: CalendarEvent[]) => {
     try {
-        if (events.length === 0) return;
         const localEvents = events.filter(e => !e.source || e.source === 'local');
-        localStorage.setItem(EVENTS_KEY, JSON.stringify(localEvents));
+        const next = JSON.stringify(localEvents);
+        if (localStorage.getItem(EVENTS_KEY) === next) return;
+        localStorage.setItem(EVENTS_KEY, next);
+        saved('events');
     } catch { /* ignore */ }
 };
 
 const persistActivities = (activities: Activity[]) => {
     try {
         localStorage.setItem(ACTIVITIES_KEY, JSON.stringify(activities.slice(0, 100)));
+        saved('activities');
     } catch { /* ignore */ }
 };
 
-const loadSavedEvents = (): CalendarEvent[] => {
+export const loadSavedEvents = (): CalendarEvent[] => {
     try {
         const saved = localStorage.getItem(EVENTS_KEY);
         if (saved) {
@@ -43,7 +47,7 @@ const loadSavedEvents = (): CalendarEvent[] => {
     return [];
 };
 
-const loadSavedActivities = (): Activity[] => {
+export const loadSavedActivities = (): Activity[] => {
     try {
         const saved = localStorage.getItem(ACTIVITIES_KEY);
         if (saved) {

@@ -33,7 +33,7 @@ async function readChatError(response: Response): Promise<string> {
         // not JSON
     }
     if (response.status === 503) {
-        return "Gemini n'est pas configuré — ajoute ta clé API dans Paramètres → IA.";
+        return "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA.";
     }
     if (response.status === 401) {
         return 'Session expirée — reconnecte-toi à Marion.';

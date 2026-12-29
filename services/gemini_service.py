@@ -5,6 +5,7 @@ Centralises all Gemini-related logic so that blueprints (ai_bp, etc.)
 can import a thin API instead of touching the google.genai SDK directly.
 """
 
+import functools
 import os
 import time
 import json
@@ -25,6 +26,22 @@ cfg = get_current_config()
 # ---------------------------------------------------------------------------
 _client = None
 _api_key_cache: Optional[str] = None
+_client_bridge: Optional[str] = None
+
+
+def _bridge_token() -> Optional[str]:
+    """Laissez-passer de la cuisine quand Franck pense avec Claude ou ChatGPT, sinon None.
+
+    La cuisine (cuisine/brain.ts) reçoit alors les demandes au format Gemini et les traduit.
+    """
+    try:
+        from database.db import get_workspace_settings
+        settings = get_workspace_settings(get_primary_workspace_id()) or {}
+        field = {'claude': 'anthropicApiKey', 'openai': 'openaiApiKey'}.get(settings.get('brainProvider'))
+        return (settings.get('brainToken') or None) if field and settings.get(field) else None
+    except Exception:
+        return None
+
 
 def _env_local_path() -> str:
     """Writable env file — Application Support when installed via .dmg."""
@@ -53,6 +70,9 @@ def format_gemini_error(exc: Optional[Exception]) -> str:
     """Turn Gemini SDK / API errors into a short French message for Marion."""
     if exc is None:
         return "Clé API invalide ou API Gemini non activée."
+    message = getattr(exc, 'message', None)
+    if isinstance(message, str) and message.startswith('CERVEAU: '):
+        return message[9:]
     raw = str(exc)
     lower = raw.lower()
     if "api key not valid" in lower or "invalid api key" in lower or "invalid_argument" in lower:
@@ -189,7 +209,13 @@ def init_client():
     Looks up the API key from the DB first (durable across env-file
     accidents) then falls back to the environment-loaded `cfg`.
     """
-    global _client
+    global _client, _client_bridge
+    _client_bridge = _bridge_token()
+    if _client_bridge:
+        from google import genai
+        port = int(os.environ.get('PORT') or 5003) + 1
+        _client = genai.Client(api_key=_client_bridge, http_options={'base_url': f'http://127.0.0.1:{port}/cerveau'})
+        return
     api_key = _resolve_api_key()
 
     if api_key:
@@ -208,17 +234,17 @@ def init_client():
 
 def get_client():
     """Return the current Gemini client, lazily initialising if needed."""
-    if _client is None:
+    if _client is None or _client_bridge != _bridge_token():
         init_client()
     return _client
 
 
 def get_flash_model() -> str:
-    return getattr(cfg, 'GEMINI_FLASH_MODEL', 'gemini-2.5-flash')
+    return getattr(cfg, 'GEMINI_FLASH_MODEL', 'gemini-3.5-flash-lite')
 
 
 def get_pro_model() -> str:
-    return getattr(cfg, 'GEMINI_PRO_MODEL', 'gemini-2.5-pro')
+    return getattr(cfg, 'GEMINI_PRO_MODEL', 'gemini-3.8-flash')
 
 
 def parse_json_from_model_text(raw_text: str) -> Any:
@@ -439,12 +465,9 @@ def _record_action(category: str):
 
 
 def clear_franck_data():
-    global franck_todos, franck_events, franck_invoices, franck_emails, franck_actions
-    franck_todos = []
-    franck_events = []
-    franck_invoices = []
-    franck_emails = []
-    franck_actions = []
+    # Vider sur place : api/ai_bp.py garde une référence sur ces mêmes listes.
+    for items in (franck_todos, franck_events, franck_invoices, franck_emails, franck_actions):
+        items.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -483,7 +506,10 @@ def save_franck_memory(memory: dict):
 def _find_project_by_name(client_name: str):
     """Search all status folders for a project matching *client_name*.
     Returns (project_path, data_dict) or (None, None)."""
-    search_name = client_name.lower().strip()
+    search_name = (client_name or "").lower().strip()
+    if not search_name:
+        return None, None
+    partial = []
     for folder_name in FOLDER_STATUS_MAP:
         status_path = DESKTOP_PATH / folder_name
         if not status_path.exists():
@@ -491,10 +517,57 @@ def _find_project_by_name(client_name: str):
         for entry in status_path.iterdir():
             if not entry.is_dir() or entry.name.startswith('.'):
                 continue
+            if entry.name.lower() == search_name:
+                return entry, load_project_data(entry)
             if search_name in entry.name.lower():
-                data = load_project_data(entry)
-                return entry, data
+                partial.append(entry)
+    # Plusieurs clients possibles : ne jamais choisir au hasard.
+    if len(partial) == 1:
+        return partial[0], load_project_data(partial[0])
     return None, None
+
+
+def needs_confirmation(fn):
+    """L'action ne part que si le dernier message de Marion est un accord explicite."""
+    @functools.wraps(fn)
+    def guarded(*args, **kwargs):
+        if not current_context.get("confirmed"):
+            return (
+                "ACTION NON EXECUTEE : Marion n'a pas encore confirme. "
+                "Resume precisement l'action et demande-lui un oui."
+            )
+        return fn(*args, **kwargs)
+    return guarded
+
+
+def _is_open_invoice(inv: dict) -> bool:
+    """Facture emise et non reglee (ni devis, ni avoir, ni brouillon, ni annulee)."""
+    return (
+        inv.get('type', 'Invoice') == 'Invoice'
+        and inv.get('status') in ('Sent', 'Pending', 'Partial', 'Overdue')
+    )
+
+
+def _amount_due(inv: dict) -> float:
+    paid = sum(float(p.get('amount') or 0) for p in inv.get('payments') or [])
+    return max(0.0, float(inv.get('totalTtc') or inv.get('amount') or 0) - paid)
+
+
+def _is_overdue(inv: dict) -> bool:
+    return _is_open_invoice(inv) and bool(inv.get('dueDate')) and inv['dueDate'][:10] < time.strftime('%Y-%m-%d')
+
+
+def _all_invoices() -> list:
+    """(client, facture) pour tous les clients, factures libres comprises."""
+    rows = [
+        (p.get('clientName', 'Inconnu'), inv)
+        for p in current_context.get("projects", []) for inv in p.get('invoices') or []
+    ]
+    rows += [
+        (inv.get('clientDisplayName') or 'Sans dossier client', inv)
+        for inv in current_context.get("standaloneInvoices") or []
+    ]
+    return rows
 
 
 def _project_id_from_path(project_path) -> str:
@@ -506,6 +579,7 @@ def _project_id_from_path(project_path) -> str:
 # Franck tools  (callable by Gemini function-calling)
 # ---------------------------------------------------------------------------
 
+@needs_confirmation
 def create_client_folder_tool(client_name: str):
     """Cree un nouveau dossier client avec la structure standard et persiste les donnees."""
     try:
@@ -542,43 +616,31 @@ def create_client_folder_tool(client_name: str):
         return f"Oups, probleme technique: {str(e)}"
 
 
+@needs_confirmation
 def add_todo_tool(text: str, priority: str = "Medium", project_name: str = None):
-    """Ajoute une tache a un projet. Si project_name n'est pas fourni, ajoute au premier projet actif."""
+    """Ajoute une tache. Avec project_name : dans le projet du client. Sans project_name : dans la to-do personnelle de Marion."""
     try:
-        project_path = None
-        data = None
-
-        if project_name:
-            project_path, data = _find_project_by_name(project_name)
-
-        if not project_path:
-            projects = current_context.get("projects", [])
-            for p in projects:
-                if p.get('status') in ('En cours', 'Active'):
-                    candidate, cdata = _find_project_by_name(p.get('clientName', ''))
-                    if candidate:
-                        project_path, data = candidate, cdata
-                        break
-
-        if not project_path or data is None:
-            global franck_todos
-            todo = {
-                "id": f"franck-todo-{int(time.time() * 1000)}",
+        if not project_name:
+            franck_todos.append({
+                "id": f"franck-todo-{time.time_ns()}",
                 "text": text,
-                "priority": priority,
                 "done": False,
-                "createdAt": time.strftime('%Y-%m-%dT%H:%M:%S')
-            }
-            franck_todos.append(todo)
-            return f"Tache ajoutee (en memoire): '{text}'. C'est note ma belle !"
+                "category": "Perso",
+            })
+            return f"Tache '{text}' ajoutee a la to-do du jour de Marion."
+
+        project_path, data = _find_project_by_name(project_name)
+        if not project_path or data is None:
+            return f"Aucun client unique ne correspond a '{project_name}'. Rien n'a ete ajoute, demande le nom exact."
 
         tasks = data.get('tasks', [])
         new_task = {
-            "id": f"task-{int(time.time() * 1000)}",
+            "id": f"task-{time.time_ns()}",
             "title": text,
             "completed": False,
             "priority": priority.capitalize(),
             "column": "todo",
+            "phase": data.get('phase') or "Découverte",
             "createdAt": time.strftime('%Y-%m-%dT%H:%M:%S'),
         }
         tasks.append(new_task)
@@ -592,6 +654,7 @@ def add_todo_tool(text: str, priority: str = "Medium", project_name: str = None)
         return f"Oups, probleme technique: {str(e)}"
 
 
+@needs_confirmation
 def add_event_tool(title: str, date: str, start_time: str = "09:00", duration: int = 60, add_meet: bool = False):
     """Cree un evenement dans Google Calendar (ou en local si Google n'est pas connecte)."""
     logger.info("add_event_tool called: title=%s, date=%s, time=%s, duration=%s, meet=%s", title, date, start_time, duration, add_meet)
@@ -673,7 +736,17 @@ def get_project_info_tool(client_name: str):
             invoices = p.get('invoices', [])
             tasks = p.get('tasks', [])
             paid = sum(i.get('amount', 0) for i in invoices if i.get('status') == 'Paid')
-            pending = sum(i.get('amount', 0) for i in invoices if i.get('status') != 'Paid')
+            pending = sum(_amount_due(i) for i in invoices if _is_open_invoice(i))
+            profile = p.get('profile') or {}
+            invoice_lines = "\n".join(
+                f"- {i.get('number', '?')} | {i.get('type', 'Invoice')} | {i.get('status')} | "
+                f"{i.get('amount', 0)} {i.get('currency') or 'CHF'} | echeance {i.get('dueDate') or 'aucune'}"
+                for i in invoices
+            ) or "- aucune"
+            task_lines = "\n".join(
+                f"- [{'fait' if t.get('completed') else 'a faire'}] {t.get('title')} (pour le {t.get('dueDate') or '?'})"
+                for t in tasks
+            ) or "- aucune"
             overdue_tasks = [t for t in tasks if not t.get('completed') and t.get('dueDate') and t['dueDate'] < time.strftime('%Y-%m-%d')]
             return (
                 f"Client: {p.get('clientName')}\n"
@@ -683,31 +756,44 @@ def get_project_info_tool(client_name: str):
                 f"{len([t for t in tasks if t.get('completed')])} terminees\n"
                 f"Taches en retard: {len(overdue_tasks)}\n"
                 f"Factures payees: {paid} CHF\n"
-                f"En attente: {pending} CHF"
+                f"En attente: {pending} CHF\n"
+                f"Email: {profile.get('email') or 'non renseigne'} | Tel: {profile.get('phone') or 'non renseigne'} | "
+                f"Site: {profile.get('website') or 'non renseigne'}\n"
+                f"FACTURES ET DEVIS:\n{invoice_lines}\nTACHES:\n{task_lines}"
             )
     return f"Je n'ai pas trouve de client nomme '{client_name}', ma belle."
 
 
+@needs_confirmation
 def create_invoice_tool(client_name: str, amount: float, description: str = "Prestations de services"):
-    """Cree une facture pour un client et la persiste dans ses donnees projet."""
+    """Cree une facture en brouillon pour un client, avec le prochain numero officiel."""
     try:
+        amount = round(float(amount), 2)
+        if amount <= 0:
+            return "Le montant doit etre superieur a zero. Aucune facture creee."
         project_path, data = _find_project_by_name(client_name)
         if not project_path or data is None:
-            return f"Je n'ai pas trouve de projet pour '{client_name}', ma belle. Cree d'abord le dossier client !"
+            return f"Aucun client unique ne correspond a '{client_name}'. Aucune facture creee, demande le nom exact."
 
+        from api.invoices_bp import allocate_invoice_number
         invoices = data.get('invoices', [])
-        inv_number = f"F-{time.strftime('%Y%m')}-{len(invoices) + 1:03d}"
+        inv_number = allocate_invoice_number()
+        now = datetime.now()
         new_invoice = {
-            "id": f"inv-{int(time.time() * 1000)}",
+            "id": f"inv-{time.time_ns()}",
             "number": inv_number,
+            "type": "Invoice",
             "clientDisplayName": data.get('clientName', client_name),
+            "clientAddress": (data.get('profile') or {}).get('address') or "",
             "amount": amount,
             "currency": "CHF",
-            "date": time.strftime('%Y-%m-%d'),
-            "dueDate": (datetime.now() + timedelta(days=30)).strftime('%Y-%m-%d'),
+            "date": now.strftime('%Y-%m-%d'),
+            "dueDate": (now + timedelta(days=30)).strftime('%Y-%m-%d'),
+            "paymentTermsDays": 30,
             "status": "Draft",
-            "items": [{"description": description, "quantity": 1, "unitPrice": amount}],
+            "items": [{"id": f"item-{time.time_ns()}", "desc": description, "quantity": 1, "price": amount}],
             "payments": [],
+            "history": [{"at": now.isoformat(), "actor": "Franck", "action": "create"}],
         }
         invoices.append(new_invoice)
         data['invoices'] = invoices
@@ -715,7 +801,7 @@ def create_invoice_tool(client_name: str, amount: float, description: str = "Pre
         _record_action("projects")
         return (
             f"Facture {inv_number} creee pour {data.get('clientName')}: {amount} CHF ({description}). "
-            f"Echeance dans 30 jours. Elle est en brouillon, prete a etre envoyee ma belle !"
+            f"Echeance dans 30 jours. Elle est en BROUILLON : Marion doit la verifier (TVA comprise) et l'envoyer."
         )
     except Exception as e:
         logger.error("create_invoice_tool error: %s", e, exc_info=True)
@@ -743,13 +829,17 @@ def check_availability_tool(date: str, start_time: str = None):
                 if resp.status_code == 200:
                     for item in resp.json().get("items", []):
                         start = item.get("start", {})
-                        s_time = ""
+                        end = item.get("end", {})
+                        s_time, minutes = "", 24 * 60
                         if "dateTime" in start:
                             s_time = start["dateTime"][11:16]
+                            begins = datetime.fromisoformat(start["dateTime"].replace("Z", "+00:00"))
+                            ends = datetime.fromisoformat(end.get("dateTime", start["dateTime"]).replace("Z", "+00:00"))
+                            minutes = int((ends - begins).total_seconds() // 60)
                         day_events.append({
                             "title": item.get("summary", "?"),
                             "startTime": s_time,
-                            "duration": 60,
+                            "duration": minutes,
                         })
     except Exception:
         pass
@@ -767,40 +857,41 @@ def check_availability_tool(date: str, start_time: str = None):
     ])
 
     if start_time:
-        for e in day_events:
-            e_start = e.get('startTime', '00:00')
-            if e_start and e_start <= start_time:
-                return f"Aie, tu as deja quelque chose a {e_start} ce jour-la : {e.get('title')}"
+        def to_minutes(value: str) -> int:
+            hours, minutes = (value or "00:00").split(":")[:2]
+            return int(hours) * 60 + int(minutes)
 
-    return (
-        f"Le {date}, tu as {len(day_events)} evenement(s) :\n{event_list}\n\n"
-        f"Mais il y a surement des creneaux libres entre tout ca !"
-    )
+        wanted = to_minutes(start_time)
+        for e in day_events:
+            begins = to_minutes(e.get('startTime'))
+            if begins < wanted + 60 and wanted < begins + int(e.get('duration') or 60):
+                return f"Pas libre a {start_time} le {date} : {e.get('title')} a {e.get('startTime') or 'toute la journee'}."
+        return f"Libre a {start_time} le {date} (pour une heure).\nAutres rendez-vous du jour :\n{event_list}"
+
+    return f"Le {date}, tu as {len(day_events)} evenement(s) :\n{event_list}"
 
 
 def analyze_finances_tool():
     """Analyse les finances et donne un resume."""
-    projects = current_context.get("projects", [])
-    total_paid = 0
-    total_pending = 0
-    total_overdue = 0
+    total_paid = total_pending = total_overdue = 0
     by_client: dict = {}
+    open_lines = []
 
-    for p in projects:
-        client = p.get('clientName', 'Inconnu')
-        by_client[client] = {'paid': 0, 'pending': 0}
-        for inv in p.get('invoices', []):
-            amount = inv.get('amount', 0)
-            status = inv.get('status', '')
-            if status == 'Paid':
-                total_paid += amount
-                by_client[client]['paid'] += amount
-            elif status in ['Sent', 'Pending', 'Draft', 'Partial']:
-                total_pending += amount
-                by_client[client]['pending'] += amount
-                inv_date = inv.get('date', '')
-                if inv_date and inv_date < time.strftime('%Y-%m-%d', time.localtime(time.time() - 30 * 24 * 3600)):
-                    total_overdue += amount
+    for client, inv in _all_invoices():
+        amounts = by_client.setdefault(client, {'paid': 0, 'pending': 0})
+        if inv.get('type', 'Invoice') == 'Invoice' and inv.get('status') == 'Paid':
+            total_paid += inv.get('amount', 0)
+            amounts['paid'] += inv.get('amount', 0)
+        elif _is_open_invoice(inv):
+            due = _amount_due(inv)
+            total_pending += due
+            amounts['pending'] += due
+            late = _is_overdue(inv)
+            total_overdue += due if late else 0
+            open_lines.append(
+                f"- {inv.get('number', '?')} {client}: {due:,.0f} {inv.get('currency') or 'CHF'}, "
+                f"echeance {inv.get('dueDate') or '?'}{' EN RETARD' if late else ''}"
+            )
 
     top_clients = sorted(by_client.items(), key=lambda x: x[1]['paid'], reverse=True)[:3]
 
@@ -814,6 +905,7 @@ def analyze_finances_tool():
     else:
         result += "Aucune facture en retard\n"
 
+    result += "\nFACTURES A ENCAISSER:\n" + ("\n".join(open_lines) or "- aucune") + "\n"
     result += "\nTOP CLIENTS:\n"
     for client_name, amounts in top_clients:
         if amounts['paid'] > 0:
@@ -824,6 +916,7 @@ def analyze_finances_tool():
     return result
 
 
+@needs_confirmation
 def send_reminder_email_tool(client_name: str, subject: str = None, message_type: str = "facture"):
     """Envoie un email de relance pour un client via le vrai serveur SMTP."""
     if message_type == "facture":
@@ -839,20 +932,16 @@ def send_reminder_email_tool(client_name: str, subject: str = None, message_type
             "\n\nCordialement,\nMarion"
         )
 
-    to_email = None
-    projects = current_context.get("projects", [])
-    for p in projects:
-        if client_name.lower() in p.get('clientName', '').lower():
-            profile = p.get('profile', {})
-            to_email = profile.get('email') or profile.get('contactEmail')
-            break
+    project_path, data = _find_project_by_name(client_name)
+    if not project_path or data is None:
+        return f"Aucun client unique ne correspond a '{client_name}'. Aucun email envoye, demande le nom exact."
+    if message_type == "facture" and not any(_is_open_invoice(i) for i in data.get('invoices') or []):
+        return f"{data.get('clientName')} n'a aucune facture a relancer. Aucun email envoye."
+    profile = data.get('profile') or {}
+    to_email = (profile.get('email') or profile.get('contactEmail') or '').strip()
 
     if not to_email:
-        _record_action("emails")
-        return (
-            f"Je n'ai pas trouve d'email pour {client_name}. "
-            f"Email prepare avec sujet '{subject}' — ajoute l'adresse manuellement, ma belle."
-        )
+        return f"AUCUN EMAIL ENVOYE : la fiche de {client_name} n'a pas d'adresse email."
 
     try:
         from services.email_service import send_email as svc_send_email
@@ -865,13 +954,13 @@ def send_reminder_email_tool(client_name: str, subject: str = None, message_type
     except Exception as e:
         logger.warning("Could not send email via SMTP: %s", e)
 
-    _record_action("emails")
     return (
-        f"Email prepare pour {client_name} ({to_email}) ! Sujet: '{subject}'. "
-        "Les identifiants SMTP ne sont pas configures — envoie-le manuellement, ma belle."
+        f"AUCUN EMAIL ENVOYE a {client_name} ({to_email}) : la boite mail n'est pas connectee ou a refuse l'envoi. "
+        "Marion peut la connecter sur la page E-mails."
     )
 
 
+@needs_confirmation
 def update_task_status_tool(project_name: str, task_title: str, completed: bool = True):
     """Marque une tache comme terminee ou non-terminee dans un projet."""
     try:
@@ -901,6 +990,7 @@ def update_task_status_tool(project_name: str, task_title: str, completed: bool 
         return f"Oups, probleme technique: {str(e)}"
 
 
+@needs_confirmation
 def update_project_status_tool(client_name: str, new_status: str):
     """Deplace un projet vers un nouveau statut (En cours, Maintenance, Association, Prospect, Archive)."""
     try:
@@ -939,9 +1029,19 @@ def update_project_status_tool(client_name: str, new_status: str):
         return f"Oups, probleme technique: {str(e)}"
 
 
+INVOICE_STATUS_NAMES = {
+    'paid': 'Paid', 'payee': 'Paid', 'payée': 'Paid', 'payé': 'Paid', 'encaissee': 'Paid', 'encaissée': 'Paid',
+    'pending': 'Sent', 'sent': 'Sent', 'en attente': 'Sent', 'envoyee': 'Sent', 'envoyée': 'Sent',
+}
+
+
+@needs_confirmation
 def update_invoice_status_tool(client_name: str, invoice_number: str = None, new_status: str = "Paid"):
-    """Change le statut d'une facture (Paid, Pending, Draft) pour un client."""
+    """Change le statut d'une facture d'un client. new_status : Paid (payee) ou Sent (envoyee, en attente)."""
     try:
+        new_status = INVOICE_STATUS_NAMES.get((new_status or '').strip().lower())
+        if not new_status:
+            return "Statut inconnu. Statuts possibles : Paid (payee) ou Sent (en attente). Rien n'a change."
         project_path, data = _find_project_by_name(client_name)
         if not project_path or data is None:
             return f"Je n'ai pas trouve de projet pour '{client_name}', ma belle."
@@ -952,22 +1052,34 @@ def update_invoice_status_tool(client_name: str, invoice_number: str = None, new
 
         target_inv = None
         if invoice_number:
-            for inv in invoices:
-                if invoice_number.lower() in (inv.get('number', '') or inv.get('id', '')).lower():
-                    target_inv = inv
-                    break
+            wanted = invoice_number.lower().strip()
+            matches = [i for i in invoices if (i.get('number') or '').lower() == wanted]
+            matches = matches or [i for i in invoices if wanted in (i.get('number') or '').lower()]
         else:
-            pending = [i for i in invoices if i.get('status') in ('Sent', 'Pending', 'Draft', 'Partial')]
-            if pending:
-                target_inv = pending[0]
+            matches = [i for i in invoices if _is_open_invoice(i)]
+        if len(matches) > 1:
+            numbers = ', '.join(str(i.get('number')) for i in matches)
+            return f"Plusieurs factures possibles : {numbers}. Rien n'a change, demande laquelle."
+        if matches:
+            target_inv = matches[0]
+            if target_inv.get('type', 'Invoice') != 'Invoice' or target_inv.get('status') in ('Voided', 'Archived'):
+                return f"{target_inv.get('number')} est un devis, un avoir ou une facture annulee. Rien n'a change."
 
         if not target_inv:
             return f"Facture '{invoice_number or 'en attente'}' non trouvee pour {data.get('clientName')}."
 
         old_status = target_inv.get('status')
         target_inv['status'] = new_status
-        if new_status == 'Paid' and not target_inv.get('paidDate'):
-            target_inv['paidDate'] = time.strftime('%Y-%m-%d')
+        now = datetime.now().isoformat()
+        target_inv['numberLocked'] = True
+        if new_status == 'Paid':
+            target_inv['paidAt'] = target_inv.get('paidAt') or now
+        else:
+            target_inv['sentAt'] = target_inv.get('sentAt') or now
+            target_inv.pop('paidAt', None)
+        target_inv.setdefault('history', []).append(
+            {"at": now, "actor": "Franck", "action": "pay" if new_status == 'Paid' else "send"}
+        )
         data['invoices'] = invoices
         save_project_data_file(project_path, data)
         _record_action("projects")
@@ -995,6 +1107,7 @@ def remember_fact_tool(fact: str):
 # Composite tools (Level 2 — multi-step workflows)
 # ---------------------------------------------------------------------------
 
+@needs_confirmation
 def onboard_client_tool(client_name: str, email: str = None, meeting_date: str = None, meeting_time: str = "10:00"):
     """Onboarde un nouveau client: cree le dossier, planifie un kickoff, et ajoute des taches de bienvenue."""
     results = []
@@ -1026,6 +1139,7 @@ def onboard_client_tool(client_name: str, email: str = None, meeting_date: str =
     return "\n".join(results)
 
 
+@needs_confirmation
 def close_project_tool(client_name: str, final_amount: float = None, archive_category: str = "Sites web"):
     """Cloture un projet: cree la facture finale si montant fourni, puis archive le projet."""
     results = []
@@ -1039,6 +1153,30 @@ def close_project_tool(client_name: str, final_amount: float = None, archive_cat
 
     _record_action("projects")
     return "\n".join(results)
+
+
+SCREENS = {
+    'journee': '/', 'accueil': '/', 'clients': '/clients', 'facturation': '/finances', 'finances': '/finances',
+    'emails': '/emails', 'parametres': '/settings', 'prospection': '/prospection', 'agenda': 'modal:agenda',
+    'nouvelle_facture': 'modal:invoice', 'todo': 'modal:todo', 'notes': 'modal:notes',
+}
+
+
+def open_screen_tool(screen: str, client_name: str = None):
+    """Ouvre un ecran de l'app pour Marion. screen : journee, clients, facturation, nouvelle_facture, emails, agenda, todo, notes, parametres, prospection, ou client (avec client_name)."""
+    if client_name:
+        project_path, _ = _find_project_by_name(client_name)
+        if not project_path:
+            return f"Aucun client unique ne correspond a '{client_name}'."
+        target = '/client/' + urllib.parse.quote(_project_id_from_path(project_path), safe='')
+        if (screen or '').lower() in ('nouvelle_facture', 'facture'):
+            target += '/invoice'
+    else:
+        target = SCREENS.get((screen or '').lower().strip())
+        if not target:
+            return f"Ecran inconnu. Ecrans possibles : {', '.join(SCREENS)}, client."
+    _record_action(f"open:{target}")
+    return "Ecran ouvert."
 
 
 def weekly_review_tool():
@@ -1218,6 +1356,7 @@ TOOLS_LIST = [
     onboard_client_tool,
     close_project_tool,
     weekly_review_tool,
+    open_screen_tool,
 ]
 
 # Map of tool name -> callable for dispatch
@@ -1300,6 +1439,9 @@ CAPACITES (TOUTES tes actions sont PERSISTANTES et REELLES):
 - Deplacer un projet vers un autre statut (En cours, Maintenance, Prospect, Archive)
 - Changer le statut d'une facture (Payee, En attente, Brouillon)
 - Memoriser des faits importants sur Marion
+- Ouvrir n'importe quel ecran de l'app (facturation, nouvelle facture, agenda, fiche client...)
+
+Ne dis jamais qu'une action a reussi si le resultat de l'outil dit qu'elle n'a pas ete executee ou qu'aucun email n'est parti.
 
 ACTIONS COMPOSITES:
 - Si Marion demande d'onboarder un client: utilise create_client_folder_tool PUIS add_event_tool PUIS add_todo_tool
@@ -1322,7 +1464,8 @@ Exemple INCORRECT:
 1. Marion dit "oui" → Tu reponds "C'est fait !" sans appeler l'outil → L'action N'A PAS ete executee !
 
 CONTEXTE:
-Tu travailles dans "Eonora Tech OS", une application de gestion pour webdesigners.
+Tu travailles dans "La chochonade", l'application de gestion de Marion. Son entreprise s'appelle Eonora Tech.
+Ne cite jamais "La chochonade" dans un texte destine a un client.
 Marion gere des clients, des factures, des projets creatifs, et son temps.
 
 STYLE DE REPONSE:
@@ -1399,16 +1542,16 @@ def get_time_greeting() -> str:
     """Get contextual greeting based on time of day."""
     hour = int(time.strftime('%H'))
     if hour < 6:
-        return "Encore debout a cette heure, cocotte ? Tu devrais dormir !"
+        return "Encore debout à cette heure, cocotte ? Tu devrais dormir !"
     elif hour < 9:
-        return "Bonjour ma belle ! Bien dormi ? Allez, un cafe et on attaque !"
+        return "Bonjour ma belle ! Bien dormi ? Allez, un café et on attaque !"
     elif hour < 12:
-        return "Hello miss ! Prete a conquerir le monde ce matin ?"
+        return "Hello miss ! Prête à conquérir le monde ce matin ?"
     elif hour < 14:
-        return "Coucou ma grande ! T'as pense a manger ? Moi a ton age je sautais jamais le dejeuner..."
+        return "Coucou ma grande ! T'as pensé à manger ? Moi à ton âge je sautais jamais le déjeuner..."
     elif hour < 18:
-        return "Hey cocotte ! L'apres-midi avance bien ?"
+        return "Hey cocotte ! L'après-midi avance bien ?"
     elif hour < 21:
-        return "Encore au boulot ma belle ? Fais pas comme moi a Publicis, j'ai fini chauve a force !"
+        return "Encore au boulot ma belle ? Fais pas comme moi à Publicis, j'ai fini chauve à force !"
     else:
-        return "Tu travailles tard poulette ! Pense a te reposer, hein !"
+        return "Tu travailles tard poulette ! Pense à te reposer, hein !"

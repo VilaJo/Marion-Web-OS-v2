@@ -36,6 +36,7 @@ from services.gemini_service import (
     franck_todos, franck_events, franck_invoices, franck_emails, franck_actions,
     clear_franck_data as svc_clear_franck_data,
     get_proactive_suggestions, execute_tool, TOOLS_LIST, TOOLS_MAP,
+    _all_invoices, _amount_due, _is_open_invoice, _is_overdue,
 )
 from services.ai_provider_service import (
     generate_text_with_fallback,
@@ -66,10 +67,18 @@ CONFIRM_RE = re.compile(
     r"\b("
     r"oui|ok|d'accord|vas[- ]?y|go|confirm|confirme|"
     r"tu peux|lance|execute|fais[- ]?le|fait[- ]?le|"
+    r"c'est bon|envoie|parfait|valid[eé]|ouais|"
     r"yes|proceed|do it"
     r")\b",
     re.IGNORECASE,
 )
+REFUSE_RE = re.compile(r"\b(non|pas|attends?|annule|stop|laisse tomber)\b", re.IGNORECASE)
+
+
+def _is_confirmation(text: str) -> bool:
+    text = (text or "").replace("’", "'")
+    return bool(CONFIRM_RE.search(text)) and not REFUSE_RE.search(text)
+
 
 PII_REPLACERS = [
     (re.compile(r"\b[\w\.-]+@[\w\.-]+\.\w+\b"), "[REDACTED_EMAIL]"),
@@ -188,7 +197,7 @@ def _validate_local_tool_calls(tool_calls, user_text: str, max_rounds: int):
     if not isinstance(tool_calls, list):
         return valid_calls, ["tool_calls_not_a_list"]
 
-    if tool_calls and not CONFIRM_RE.search(user_text or ""):
+    if tool_calls and not _is_confirmation(user_text):
         return valid_calls, ["confirmation_required"]
 
     for idx, raw_call in enumerate(tool_calls[:max_rounds]):
@@ -407,7 +416,7 @@ def setup():
     try:
         from google import genai
         test_client = genai.Client(api_key=api_key)
-        test_models = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-pro"]
+        test_models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-pro"]
         test_success = False
         last_error: Optional[Exception] = None
         for model_name in test_models:
@@ -434,7 +443,7 @@ def transcribe_voice():
     init_client()
     client = get_client()
     if not client:
-        return jsonify({"error": "Gemini non configuré — ajoute ta clé API dans Paramètres → IA."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     audio = request.files.get('audio')
     if not audio:
@@ -567,7 +576,7 @@ def chat():
     if ai_prefs["ai_mode"] == "local" and not is_local_available() and client:
         ai_prefs = {**ai_prefs, "ai_mode": "cloud"}
     if ai_prefs["ai_mode"] == "cloud" and not client:
-        return jsonify({"error": "Gemini non configuré — ajoute ta clé API dans Paramètres → IA."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     from google.genai import types
 
@@ -615,7 +624,15 @@ def chat():
                 'projectName': p.get('clientName', 'Projet inconnu'),
             })
 
-    set_context({"projects": projects, "events": events, "todos": todos})
+    history = data.get('history') or []
+    last_message = str(history[-1].get('text') or '') if history else ''
+    # Un « oui » ne vaut accord que s'il répond à une proposition de Franck.
+    confirmed = len(history) > 1 and history[-2].get('role') != 'user' and _is_confirmation(last_message)
+    set_context({
+        "projects": projects, "events": events, "todos": todos,
+        "standaloneInvoices": app_context.get('standaloneInvoices') or [],
+        "confirmed": confirmed,
+    })
 
     # Load memory
     memory = load_franck_memory()
@@ -625,11 +642,8 @@ def chat():
         sum(i.get('amount', 0) for i in p.get('invoices', []) if i.get('status') == 'Paid')
         for p in projects
     )
-    total_pending = sum(
-        sum(i.get('amount', 0) for i in p.get('invoices', [])
-            if i.get('status') in ['Sent', 'Pending', 'Draft', 'Partial'])
-        for p in projects
-    )
+    open_invoices = [(client_name, inv) for client_name, inv in _all_invoices() if _is_open_invoice(inv)]
+    total_pending = sum(_amount_due(inv) for _, inv in open_invoices)
 
     today = time.strftime('%Y-%m-%d')
     today_events = [e for e in events if e.get('date', '') == today]
@@ -656,7 +670,13 @@ TACHES PRIORITAIRES ({len(high_priority_todos)} haute priorite):
 {chr(10).join(['- ' + t.get('title', '?') + ' (' + t.get('projectName', '?') + ')' for t in high_priority_todos[:5]]) if high_priority_todos else '- Aucune tache urgente'}
 
 CLIENTS ACTIFS:
-{chr(10).join(['- ' + p.get('clientName', '?') + ' (' + p.get('phase', '?') + ')' for p in active_projects][:8]) or '- Aucun projet actif'}
+{chr(10).join(['- ' + p.get('clientName', '?') + ' (' + str(p.get('status', '?')) + ', ' + str(p.get('phase', '?')) + ')' for p in active_projects]) or '- Aucun projet actif'}
+
+FACTURES A ENCAISSER:
+{chr(10).join([f"- {inv.get('number', '?')} {name}: {_amount_due(inv):.0f} {inv.get('currency') or 'CHF'}, echeance {inv.get('dueDate') or '?'}{' EN RETARD' if _is_overdue(inv) else ''}" for name, inv in open_invoices][:40]) or '- Aucune'}
+
+PROCHAINS RENDEZ-VOUS:
+{chr(10).join(['- ' + e.get('date', '') + ' ' + (e.get('startTime') or '') + ' : ' + e.get('title', '?') for e in sorted(events, key=lambda e: (e.get('date', ''), e.get('startTime') or '')) if e.get('date', '') > today][:15]) or '- Aucun'}
 
 SUGGESTIONS POSSIBLES:
 - Si Marion demande "quoi de neuf" ou semble chercher quoi faire, suggere-lui des actions utiles
@@ -718,7 +738,7 @@ SUGGESTIONS POSSIBLES:
                         gemini_client=client,
                         prompt=local_prompt,
                         prefs=ai_prefs,
-                        cloud_model="gemini-2.5-flash",
+                        cloud_model="gemini-3.5-flash-lite",
                         task="chat",
                     )
                 except Exception as e:
@@ -748,8 +768,7 @@ SUGGESTIONS POSSIBLES:
                             fargs = call["args"]
                             logger.info("Local tool call [round %d]: %s(%s)", i + 1, fname, fargs)
                             tool_result = execute_tool(fname, fargs)
-                            if not reply:
-                                reply = f"{reply}\n{tool_result}".strip()
+                            reply = f"{reply}\n\n{tool_result}".strip()
                         if tool_calls and not valid_calls and not reply and ai_prefs["ai_mode"] == "local":
                             yield "Mode local sécurisé: confirme l'action explicitement (ex: 'oui, tu peux le faire')."
                             memory['last_seen'] = time.strftime('%Y-%m-%d %H:%M')
@@ -773,7 +792,7 @@ SUGGESTIONS POSSIBLES:
                     raise RuntimeError("Local mode did not return a response")
 
             if not client:
-                yield "Gemini n'est pas configure — ajoute ta cle API dans Parametres → IA & Assistant."
+                yield "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."
                 return
 
             flash_model = get_flash_model()
@@ -783,7 +802,10 @@ SUGGESTIONS POSSIBLES:
             except Exception as tool_err:
                 logger.warning("Tool chat failed, plain fallback: %s", tool_err, exc_info=True)
                 try:
-                    reply = _cloud_chat_plain(client, flash_model, history_contents[:-1], user_text)
+                    reply = _cloud_chat_plain(client, flash_model, history_contents[:-1], user_text + (
+                        "\n\n[SYSTEME: tes outils sont indisponibles pour ce message. N'affirme aucune action effectuee ; "
+                        "si Marion en demande une, dis-lui de verifier dans l'app puis de reessayer.]"
+                    ))
                 except Exception as plain_err:
                     logger.error("Plain chat failed: %s", plain_err, exc_info=True)
                     yield format_gemini_error(plain_err)
@@ -865,7 +887,7 @@ def chat_zen():
                     gemini_client=client,
                     contents=contents,
                     prefs=ai_prefs,
-                    cloud_model="gemini-2.5-flash",
+                    cloud_model="gemini-3.5-flash-lite",
                     task="chat",
                     system_prompt=COACH_FRANCK_SYSTEM_PROMPT,
                     temperature=0.8,
@@ -891,7 +913,7 @@ def franck_greeting():
     last_seen = memory.get('last_seen', '')
     today = time.strftime('%Y-%m-%d')
     if not last_seen or not last_seen.startswith(today):
-        greeting = greeting + " Premier cafe de la journee ensemble !"
+        greeting = greeting + " Premier café de la journée ensemble !"
     return jsonify({"greeting": greeting})
 
 
@@ -968,7 +990,7 @@ def briefing():
             gemini_client=client,
             prompt=prompt,
             prefs=ai_prefs,
-            cloud_model="gemini-2.5-pro",
+            cloud_model="gemini-3.8-flash",
             task="reasoning",
         )
         return jsonify({"html": html})
@@ -990,7 +1012,7 @@ def analyze_project():
             gemini_client=client,
             prompt=prompt,
             prefs=ai_prefs,
-            cloud_model="gemini-2.5-pro",
+            cloud_model="gemini-3.8-flash",
             task="reasoning",
         )
         return jsonify({"html": html})
@@ -1027,7 +1049,7 @@ def ai_note_action():
             gemini_client=client,
             prompt=prompt,
             prefs=ai_prefs,
-            cloud_model="gemini-2.5-pro",
+            cloud_model="gemini-3.8-flash",
             task="reasoning",
         )
         return jsonify({"success": True, "result": result})
@@ -1051,7 +1073,7 @@ def generate_invoice_reminder():
                 "Return JSON with keys: subject, body."
             ),
             prefs=ai_prefs,
-            cloud_model="gemini-2.5-pro",
+            cloud_model="gemini-3.8-flash",
             task="reasoning",
         )
         return jsonify(payload)
@@ -1067,7 +1089,7 @@ def generate_logo():
         return jsonify({"error": "Server not configured"}), 503
     try:
         resp = client.models.generate_content(
-            model="gemini-2.5-pro",
+            model="gemini-3.8-flash",
             contents=f"Generate SVG logo for {request.json.get('clientName')}",
         )
         return jsonify({"svg": resp.text})
@@ -1233,7 +1255,7 @@ TRANSCRIPTION:
 
         # Use a more capable model for longer meetings (>=15 min)
         duration_for_model = duration_seconds if isinstance(duration_seconds, (int, float)) else 0
-        analyze_model = "gemini-2.5-pro" if duration_for_model >= 900 else "gemini-2.5-flash"
+        analyze_model = "gemini-3.8-flash" if duration_for_model >= 900 else "gemini-3.5-flash-lite"
 
         payload = generate_json_with_fallback(
             gemini_client=client,
@@ -1333,7 +1355,7 @@ TRANSCRIPT (fenetre recente):
             gemini_client=client,
             prompt=prompt,
             prefs=ai_prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
             task="chat",
         )
 
@@ -1672,7 +1694,7 @@ def dispatch_file():
                     file_bytes=file_content,
                     prompt=prompt,
                     prefs=ai_prefs,
-                    cloud_model="gemini-2.5-pro",
+                    cloud_model="gemini-3.8-flash",
                     mime_type=mime_type,
                     response_mime_type="application/json",
                 )
@@ -1733,7 +1755,7 @@ CONSIGNES:
             gemini_client=client,
             prompt=prompt,
             prefs=ai_prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
             task="chat",
         )
         return jsonify({"success": True, "reply": reply})
@@ -1774,7 +1796,7 @@ CONSIGNES :
             gemini_client=client,
             prompt=prompt,
             prefs=ai_prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
             task="chat",
         )
         return jsonify({"success": True, "summary": summary})
@@ -1989,7 +2011,7 @@ def competitor_analysis():
     if not urls:
         return jsonify({"error": "Au moins une URL est requise"}), 400
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré. Va dans Settings → IA & Assistants pour ajouter ta clé."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     url_list = "\n".join(f"- {u}" for u in urls)
     prompt = f"""Tu es un expert en web design et marketing digital. Analyse les sites web concurrents suivants pour un client dont l'activité est : {client_description or 'non précisée'}.
@@ -2017,7 +2039,7 @@ Retourne en JSON strict :
     try:
         from google.genai import types as genai_types
         response = gemini_client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 tools=[genai_types.Tool(google_search=genai_types.GoogleSearch())],
@@ -2046,7 +2068,7 @@ def pricing_intelligence():
     country = body.get('country', 'France')
     complexity = body.get('complexity', 'medium')
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré. Va dans Settings → IA & Assistants pour ajouter ta clé."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     prompt = f"""Tu es un expert en tarification pour freelances web designer en {country}.
 
@@ -2075,7 +2097,7 @@ Retourne en JSON strict :
     try:
         from google.genai import types as genai_types
         response = gemini_client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 tools=[genai_types.Tool(google_search=genai_types.GoogleSearch())],
@@ -2102,7 +2124,7 @@ def project_progress_report():
     if not project:
         return jsonify({"error": "Données projet manquantes"}), 400
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré. Va dans Settings → IA & Assistants pour ajouter ta clé."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     tasks = project.get('tasks', [])
     completed = [t for t in tasks if t.get('completed')]
@@ -2146,7 +2168,7 @@ Valeurs possibles pour health : "on_track", "at_risk", "delayed", "completed".""
             gemini_client=gemini_client,
             prompt=prompt,
             prefs=prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
         )
         return jsonify(result)
     except Exception as e:
@@ -2164,7 +2186,7 @@ def generate_case_study():
     if not project:
         return jsonify({"error": "Données projet manquantes"}), 400
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré. Va dans Settings → IA & Assistants pour ajouter ta clé."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     client_name = project.get('clientName', 'le client')
     tasks = project.get('tasks', [])
@@ -2208,7 +2230,7 @@ Retourne en JSON strict :
             gemini_client=gemini_client,
             prompt=prompt,
             prefs=prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
         )
         return jsonify(result)
     except Exception as e:
@@ -2224,7 +2246,7 @@ def market_watch():
     body = request.get_json(silent=True) or {}
     focus = body.get('focus', 'web design et développement front-end')
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré. Va dans Settings → IA & Assistants pour ajouter ta clé."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     prompt = f"""Tu es un expert en veille technologique pour les professionnels du web design et du développement front-end.
 
@@ -2312,7 +2334,7 @@ def ai_generate_image():
             logger.warning("Imagen model %s failed: %s", model_name, e)
             continue
 
-    err_msg = str(last_err) if last_err else "Aucune image générée"
+    err_msg = format_gemini_error(last_err) if last_err else "Aucune image générée"
     logger.error("Image generation failed (all models): %s", err_msg)
     return jsonify({"error": f"Génération échouée : {err_msg}"}), 500
 
@@ -2328,7 +2350,7 @@ def improve_prompt():
     if not original:
         return jsonify({"error": "Prompt requis"}), 400
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré. Va dans Settings → IA & Assistants pour ajouter ta clé."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     meta_prompt = f"""Tu es un expert en prompt engineering pour Cursor/Claude et le développement web.
 Améliore ce prompt pour le rendre plus précis, plus actionnable et plus efficace pour générer du code React/Tailwind.
@@ -2347,7 +2369,7 @@ Retourne en JSON :
             gemini_client=gemini_client,
             prompt=meta_prompt,
             prefs=prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
         )
         return jsonify(result)
     except Exception as e:
@@ -2455,7 +2477,7 @@ def stack_picker():
     complexity = body.get('complexity') or 'standard'
 
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     prompt = f"""Tu es un consultant tech qui aide une freelance designer (Marion) à choisir une stack pour {project}.
 
@@ -2510,7 +2532,7 @@ JSON strict :
             gemini_client=gemini_client,
             prompt=prompt,
             prefs=prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
         )
         return jsonify(result)
     except Exception as e:
@@ -2533,7 +2555,7 @@ def wp_glossary_lookup():
         return jsonify({"error": "Terme trop long"}), 400
 
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     prompt = f"""Marion connaît bien WordPress et apprend React/Next.js/Tailwind avec Cursor.
 Elle te demande l'équivalent moderne du terme WordPress suivant : "{term}".
@@ -2563,7 +2585,7 @@ JSON strict :
             gemini_client=gemini_client,
             prompt=prompt,
             prefs=prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
         )
         return jsonify(result)
     except Exception as e:
@@ -2586,7 +2608,7 @@ def daily_lesson():
     avoid = body.get('avoid') or []
 
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     avoid_str = ", ".join(avoid[:10]) if avoid else "aucune"
     topic_directive = (
@@ -2627,7 +2649,7 @@ JSON strict :
             gemini_client=gemini_client,
             prompt=prompt,
             prefs=prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
         )
         return jsonify(result)
     except Exception as e:

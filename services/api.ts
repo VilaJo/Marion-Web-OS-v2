@@ -60,7 +60,8 @@ export const apiFetch = async (url: string, options: ApiFetchOptions = {}): Prom
     }
 
     const method = (fetchInit.method || 'GET').toUpperCase();
-    const canQueue = shouldOfflineQueue(url, method, offlineQueueOpt);
+    // Un fichier joint ne peut pas être mis en attente : la copie serait vide.
+    const canQueue = shouldOfflineQueue(url, method, offlineQueueOpt) && (!fetchInit.body || typeof fetchInit.body === 'string');
 
     // If offline and this is a queueable mutation, queue it
     if (canQueue && typeof navigator !== 'undefined' && !navigator.onLine) {

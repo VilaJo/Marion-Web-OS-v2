@@ -10,6 +10,7 @@
 
 import { create } from 'zustand';
 import { apiFetch, apiGet, apiPost, apiPut } from '../services/api';
+import { APP_NAME } from '../utils/brand';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -51,7 +52,7 @@ export interface Workspace {
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_BRANDING: WorkspaceBranding = {
-    appName: 'Eonora Tech OS',
+    appName: APP_NAME,
     primaryColor: '#f97316',
     logoUrl: '',
     faviconUrl: '',
@@ -275,7 +276,8 @@ function _applyBranding(branding: WorkspaceBranding) {
 
     // Update document title
     if (branding.appName) {
-        document.title = branding.appName;
+        // Les réglages enregistrés avant le changement de nom gardent l'ancien.
+        document.title = branding.appName === 'Eonora Tech OS' ? APP_NAME : branding.appName;
     }
 
     // Update favicon if provided

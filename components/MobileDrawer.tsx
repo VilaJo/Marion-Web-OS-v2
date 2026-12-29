@@ -16,7 +16,7 @@ import {
     X, LayoutGrid, StickyNote, Wand2, Tent, Target,
     Mail, Sparkles, Settings, Calendar, Wallet,
     HelpCircle, Sunrise, ChevronDown,
-    Hammer, BookOpen, Palette, Shield, Telescope, Code2, Newspaper, ListTodo,
+    Hammer, BookOpen, Palette, Shield, Telescope, Code2, Newspaper, ListTodo, Trash2,
 } from 'lucide-react';
 
 interface DrawerItem {
@@ -60,25 +60,26 @@ export const MobileDrawer: React.FC = () => {
     };
 
     const dailyItems: DrawerItem[] = [
-        { icon: Sunrise, label: 'Ma journée', color: 'text-[#7C9A7E]', action: () => { close(); navigate('/today'); } },
-        { icon: LayoutGrid, label: 'Clients', color: 'text-eo-rose', action: () => { close(); navigate('/'); } },
+        { icon: Sunrise, label: 'Ma journée', color: 'text-[#A05C08]', action: () => { close(); navigate('/'); } },
+        { icon: LayoutGrid, label: 'Clients', color: 'text-eo-rose', action: () => { close(); navigate('/clients'); } },
+        { icon: Wallet, label: 'Facturation', color: 'text-eo-teal', action: () => { close(); navigate('/finances'); } },
         { icon: Calendar, label: 'Agenda', color: 'text-eo-blue', action: () => menuAction(() => setShowAgendaModal(true)) },
+        { icon: Newspaper, label: 'Garde-manger', color: 'text-brand-orange', action: () => { close(); navigate('/garde-manger'); } },
         { icon: Mail, label: 'Emails', color: 'text-blue-500', action: () => { close(); navigate('/emails'); } },
         { icon: StickyNote, label: 'Notes rapides', color: 'text-amber-500', action: () => menuAction(() => setShowNotes(true)) },
-        { icon: ListTodo, label: 'To-do du jour', color: 'text-[#7C9A7E]', action: () => menuAction(() => setShowTodoPanel(true)) },
+        { icon: ListTodo, label: 'To-do du jour', color: 'text-[#A05C08]', action: () => menuAction(() => setShowTodoPanel(true)) },
         { icon: Sparkles, label: 'Franck', color: 'text-emerald-500', action: () => menuAction(() => setShowChat(true)) },
         { icon: Settings, label: 'Paramètres', color: 'text-slate-400', action: () => { close(); navigate('/settings'); } },
     ];
 
     const advancedItems: DrawerItem[] = [
-        { icon: Wallet, label: 'Facturation', color: 'text-eo-teal', action: () => { close(); navigate('/finances'); } },
         { icon: Hammer, label: 'Atelier Refonte WP', color: 'text-eo-teal', action: () => { close(); navigate('/wp-studio'); } },
         { icon: BookOpen, label: 'Recettes WP → React', color: 'text-blue-500', action: () => { close(); navigate('/recipes'); } },
         { icon: Palette, label: 'Catalog Marion', color: 'text-eo-blue', action: () => { close(); navigate('/components'); } },
         { icon: Wand2, label: 'Stack Picker', color: 'text-emerald-500', action: () => { close(); navigate('/stack-picker'); } },
         { icon: Target, label: 'Mes compétences', color: 'text-eo-rose', action: () => { close(); navigate('/skills'); } },
         { icon: Shield, label: 'Audit Prospect WP', color: 'text-rose-500', action: () => { close(); navigate('/audit-wp'); } },
-        { icon: Newspaper, label: 'Veille Marché', color: 'text-amber-500', action: () => { close(); navigate('/market-watch'); } },
+        { icon: Trash2, label: 'Corbeille', color: 'text-slate-500', action: () => { close(); navigate('/corbeille'); } },
         { icon: Telescope, label: 'Prospection', color: 'text-eo-blue', action: () => { close(); navigate('/prospection'); } },
         { icon: Code2, label: 'Bibliothèque de Prompts', color: 'text-eo-teal', action: () => { close(); navigate('/prompts'); } },
         { icon: Wand2, label: 'Atelier Média', color: 'text-eo-teal', action: () => menuAction(() => setShowMediaWorkshop(true)) },
@@ -109,7 +110,7 @@ export const MobileDrawer: React.FC = () => {
             />
 
             {/* Drawer */}
-            <div className="fixed top-0 right-0 bottom-0 z-[91] w-72 bg-white dark:bg-[#151516] border-l border-transparent dark:border-[#262626] shadow-2xl dark:shadow-none animate-in slide-in-from-right duration-300 flex flex-col">
+            <div className="fixed top-0 right-0 bottom-0 z-[91] w-72 bg-white dark:bg-[#371630] border-l border-transparent dark:border-[#5F3049] shadow-2xl dark:shadow-none animate-in slide-in-from-right duration-300 flex flex-col">
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
                     <h2 className="font-semibold text-slate-800 dark:text-white text-lg">Menu</h2>

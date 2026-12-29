@@ -28,9 +28,9 @@ export const EmailWidget: React.FC<EmailWidgetProps> = (props) => {
                             <Mail size={40} />
                         </div>
                     </div>
-                    <h3 className="text-2xl font-serif font-bold text-center mb-2 dark:text-white text-slate-800">Email Client</h3>
+                    <h3 className="text-2xl font-serif font-bold text-center mb-2 dark:text-white text-slate-800">Tes e-mails</h3>
                     <p className="text-center text-slate-500 text-sm mb-8 leading-relaxed">
-                        Connectez votre compte Infomaniak pour accéder à vos emails.
+                        Connecte ton compte Infomaniak pour lire et envoyer tes e-mails ici.
                     </p>
 
                     <form onSubmit={state.handleLogin} className="space-y-4">

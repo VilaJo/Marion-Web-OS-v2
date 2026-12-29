@@ -35,7 +35,7 @@ export async function printHtmlAsPdf(
 
     printWindow.document.open();
     printWindow.document.write(`<!doctype html>
-<html lang="fr">
+<html lang="fr" class="portal">
   <head>
     <meta charset="utf-8" />
     <title>${escapeHtml(title)}</title>

@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import React, { useState, useEffect } from 'react';
 import { FinderItem } from '../types';
 import { Folder, File, ChevronRight, HardDrive, Download, RefreshCw } from 'lucide-react';
@@ -18,7 +19,7 @@ export const Importer: React.FC<ImporterProps> = ({ onImport, onClose }) => {
     const fetchFiles = async (path: string) => {
         setIsLoading(true);
         try {
-            const res = await fetch('/api/v1/files/list', {
+            const res = await apiFetch('/api/v1/files/list', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ path })

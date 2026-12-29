@@ -85,7 +85,7 @@ describe('useAuthStore', () => {
 
         await useAuthStore.getState().checkAuth();
         const state = useAuthStore.getState();
-        expect(state.isConfigured).toBe(true);
+        expect(state.isConfigured).toBeNull(); // parle de Franck, pas du mot de passe
         expect(state.isAuthenticated).toBe(true);
         expect(state.authChecked).toBe(true);
         expect(state.isBackendDown).toBe(false);
@@ -129,7 +129,7 @@ describe('useAuthStore', () => {
         const result = await useAuthStore.getState().setup('newpassword');
         expect(result.success).toBe(true);
         expect(result.token).toBe('setup_token_456');
-        expect(useAuthStore.getState().isConfigured).toBe(true);
+        expect(useAuthStore.getState().isConfigured).toBeNull();
     });
 
     it('logout: clears token', () => {
@@ -610,7 +610,7 @@ describe('useWorkspaceStore', () => {
         const state = useWorkspaceStore.getState();
         expect(state.currentWorkspace).toBeNull();
         expect(state.workspaces).toEqual([]);
-        expect(state.branding.appName).toBe('Eonora Tech OS');
+        expect(state.branding.appName).toBe('La chochonade');
     });
 
     it('loadWorkspace: loads and applies branding', async () => {

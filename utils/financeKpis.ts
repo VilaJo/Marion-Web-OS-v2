@@ -241,7 +241,7 @@ export function computeOverdueAlerts(
             id: inv.id,
             number: inv.number,
             clientName,
-            daysLate: Math.floor((today.getTime() - due.getTime()) / MS_PER_DAY),
+            daysLate: Math.round((today.getTime() - due.getTime()) / MS_PER_DAY),
             amountDue,
             currency: inv.currency || 'CHF',
         });

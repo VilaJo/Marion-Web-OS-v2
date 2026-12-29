@@ -9,6 +9,7 @@ import { SplashScreen } from './SplashScreen';
 import { sanitizeHTML } from '../utils/sanitize';
 import { formatCurrency } from '../utils';
 import { loadStandaloneInvoices, upsertStandaloneInvoice, removeStandaloneInvoice } from '../utils/standaloneInvoicesStorage';
+import { forget, trashCopy } from '../services/trash';
 import { generateBriefing } from '../services/geminiService';
 import { CalendarEvent, Invoice, Project, ProjectStatus } from '../types';
 import { Coffee } from 'lucide-react';
@@ -84,10 +85,11 @@ export const GlobalDashboardModals: React.FC = () => {
     const handleDeleteEvent = (eventId: string) => {
         const eventToDelete = events.find(e => e.id === eventId);
         if (!eventToDelete) return;
+        const inTrash = trashCopy('rendez-vous', eventToDelete.title, eventToDelete);
         deleteEvent(eventId);
         pushUndo({
             description: `Événement "${eventToDelete.title}" supprimé`,
-            restore: () => { addEvent(eventToDelete); },
+            restore: () => { addEvent(eventToDelete); void inTrash.then(forget); },
         });
     };
 
@@ -185,7 +187,7 @@ export const GlobalDashboardModals: React.FC = () => {
             )}
 
             {showAgendaModal && (
-                <Suspense fallback={<div className="fixed inset-0 z-[100] flex items-center justify-center bg-white/80 dark:bg-slate-900/80"><div className="animate-spin w-10 h-10 border-4 border-[#7C9A7E] border-t-transparent rounded-full" /></div>}>
+                <Suspense fallback={<div className="fixed inset-0 z-[100] flex items-center justify-center bg-white/80 dark:bg-slate-900/80"><div className="animate-spin w-10 h-10 border-4 border-[#A05C08] border-t-transparent rounded-full" /></div>}>
                     <Agenda
                         events={events}
                         onAddEvent={handleAddEvent}

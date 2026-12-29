@@ -66,6 +66,7 @@ const LazyFallback = () => (
 
 import { PROSPECT_PHASE_TEMPLATES, ACTIVE_PHASE_TEMPLATES, WORKFLOW_CONFIG, WORKFLOW_STEPS } from '../constants';
 import { apiFetch } from '../services/api';
+import { forget, trashCopy, trashFile } from '../services/trash';
 import { requestNextInvoiceNumber } from '../services/invoiceNumbering';
 import { voidInvoice, canHardDelete, restoreInvoice, appendAudit } from '../utils/invoiceEngine';
 import { useOAuthStatus, queryKeys } from '../services/queries';
@@ -112,14 +113,14 @@ function getEffectivePriority(task: Task): 'Low' | 'Medium' | 'High' {
 /** Accent kanban (aligné Roadmap) */
 const KANBAN_STAGE_ACCENT: Record<'todo' | 'doing' | 'done', string> = {
     todo: '#8B92A5',
-    doing: '#4a72c4',
-    done: '#2aada0',
+    doing: '#9A4A6B',
+    done: '#3B8A4B',
 };
 
 const PRIORITY_CHIP: Record<'High' | 'Medium' | 'Low', { bg: string; text: string; border: string; label: string }> = {
-    High: { bg: 'rgba(176,80,112,0.14)', text: '#b05070', border: 'rgba(176,80,112,0.38)', label: 'Haute' },
+    High: { bg: 'rgba(176,80,112,0.14)', text: '#D42A3C', border: 'rgba(176,80,112,0.38)', label: 'Haute' },
     Medium: { bg: 'rgba(184,134,11,0.14)', text: '#9a7010', border: 'rgba(184,134,11,0.38)', label: 'Moyenne' },
-    Low: { bg: 'rgba(74,114,196,0.14)', text: '#4a72c4', border: 'rgba(74,114,196,0.38)', label: 'Basse' },
+    Low: { bg: 'rgba(74,114,196,0.14)', text: '#9A4A6B', border: 'rgba(74,114,196,0.38)', label: 'Basse' },
 };
 
 // --- SORTABLE TASK CARD COMPONENT ---
@@ -158,7 +159,7 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
         // Surfaces via tokens clair / Nuit
         backgroundColor: 'var(--kanban-card)',
         borderColor: 'var(--kanban-border)',
-        boxShadow: `inset 3px 0 0 0 ${overdue ? '#b05070' : stageAccent}`,
+        boxShadow: `inset 3px 0 0 0 ${overdue ? '#D42A3C' : stageAccent}`,
     };
 
     return (
@@ -248,7 +249,7 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
                 {task.dueDate ? (
                     <div
                         className="text-[11px] font-medium flex items-center gap-1"
-                        style={{ color: overdue ? '#b05070' : 'var(--kanban-muted)' }}
+                        style={{ color: overdue ? '#D42A3C' : 'var(--kanban-muted)' }}
                     >
                         <Clock size={11} /> {new Date(task.dueDate).toLocaleDateString('fr-CH')}
                     </div>
@@ -257,7 +258,7 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
                 )}
                 <span
                     className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: overdue ? '#b05070' : stageAccent }}
+                    style={{ backgroundColor: overdue ? '#D42A3C' : stageAccent }}
                     title={columnId}
                 />
             </div>
@@ -661,21 +662,11 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
             const relativeDir = currentPath ? `${safeClientName}/${currentPath}` : safeClientName;
             const filePath = `${relativeDir}/${item.name}`;
 
-            const res = await apiFetch('/api/v1/files/delete_item', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path: filePath })
-            });
-
-            if (res.ok) {
-                onNotify("Supprimé", `"${item.name}" a été supprimé.`, 'warning');
-                fetchFiles(currentPath);
-            } else {
-                alert("Erreur lors de la suppression");
-            }
+            await trashFile('fichier', item.name, filePath);
+            onNotify('À la corbeille', `« ${item.name} » peut être restauré depuis Plus > Corbeille.`, 'info');
+            fetchFiles(currentPath);
         } catch (e) {
-            console.error(e);
-            alert("Erreur serveur");
+            onNotify("Rien n'a été supprimé", (e as Error).message, 'error');
         }
     };
 
@@ -758,7 +749,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
         onUpdateProject(updatedProject);
         
         if (newTasks.length > 0) {
-             confetti({ particleCount: 40, spread: 70, colors: ['#5BBFBA', '#FFD700'] });
+             confetti({ particleCount: 40, spread: 70, colors: ['#5FA866', '#FFD700'] });
         }
     };
 
@@ -815,11 +806,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
     };
 
     const handleDeleteClient = () => {
-        if (confirm(`SUPPRIMER DÉFINITIVEMENT ${project.clientName} ?`)) {
-            if (!confirm("Vraiment certaine ?")) return;
-            onNotify("Client Supprimé", "Dossier effacé.", 'warning');
-            if (onDelete) onDelete(project.id);
-        }
+        if (confirm(`Mettre le dossier ${project.clientName} à la corbeille ? Tu pourras le restaurer.`)) onDelete?.(project.id);
     };
 
     // --- KANBAN TASK LOGIC ---
@@ -831,7 +818,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                     const audio = new Audio('https://assets.mixkit.co/sfx/preview/mixkit-software-interface-start-2574.mp3');
                     audio.volume = 0.2;
                     audio.play().catch(() => {});
-                    confetti({ particleCount: 30, spread: 40, origin: { x: 0.7, y: 0.5 }, colors: ['#7C9A7E', '#b05070', '#4a72c4', '#2aada0'] });
+                    confetti({ particleCount: 30, spread: 40, origin: { x: 0.7, y: 0.5 }, colors: ['#A05C08', '#D42A3C', '#9A4A6B', '#3B8A4B'] });
                 }
                 return { ...t, column: targetColumn, completed: isCompleted };
             }
@@ -888,7 +875,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                 dueDate: newTaskDueDate || undefined
             };
             updatedTasks.push(newTask);
-            confetti({ particleCount: 20, spread: 30, colors: ['#5BBFBA'] });
+            confetti({ particleCount: 20, spread: 30, colors: ['#5FA866'] });
         }
         
         updateProjectTasks(updatedTasks);
@@ -1005,7 +992,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                 const audio = new Audio('https://assets.mixkit.co/sfx/preview/mixkit-software-interface-start-2574.mp3');
                 audio.volume = 0.2;
                 audio.play().catch(() => {});
-                confetti({ particleCount: 30, spread: 40, origin: { x: 0.7, y: 0.5 }, colors: ['#7C9A7E', '#b05070', '#4a72c4', '#2aada0'] });
+                confetti({ particleCount: 30, spread: 40, origin: { x: 0.7, y: 0.5 }, colors: ['#A05C08', '#D42A3C', '#9A4A6B', '#3B8A4B'] });
             }
 
             // Insert at the position of the over item, or at the end
@@ -1257,13 +1244,14 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
 
         if (canHardDelete(invoice)) {
             const ok = window.confirm(
-                `Supprimer définitivement le brouillon ${invoice.number || invId.slice(0, 8)} ? Cette action est irréversible.`
+                `Mettre le brouillon ${invoice.number || invId.slice(0, 8)} à la corbeille ?`
             );
             if (!ok) return;
+            const inTrash = trashCopy('facture', `Brouillon ${invoice.number}, ${project.clientName}`, { projectId: project.id, invoice });
             onUpdateProject({ ...project, invoices: project.invoices.filter(i => i.id !== invId) });
             pushUndo({
-                description: `Brouillon ${invoice.number || invId.slice(0, 8)} supprimé`,
-                restore: () => onUpdateProject({ ...project, invoices: previousInvoices }),
+                description: `Brouillon ${invoice.number || invId.slice(0, 8)} à la corbeille`,
+                restore: () => { onUpdateProject({ ...project, invoices: previousInvoices }); void inTrash.then(forget); },
             });
             return;
         }
@@ -1442,7 +1430,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                             </span>
                         )}
                         <span>•</span>
-                        <span>Créé le {new Date(project.createdAt).toLocaleDateString()}</span>
+                        <span>Créé le {new Date(project.createdAt).toLocaleDateString('fr-CH')}</span>
                     </div>
                     </div>
                 </div>
@@ -1507,7 +1495,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                                 className="h-full rounded-full transition-all duration-500 ease-out"
                                 style={{
                                     width: `${progressPct}%`,
-                                    background: 'linear-gradient(120deg, #b05070 0%, #4a72c4 55%, #2aada0 100%)',
+                                    background: 'linear-gradient(120deg, #D42A3C 0%, #9A4A6B 55%, #3B8A4B 100%)',
                                 }}
                             />
                         </div>
@@ -1522,7 +1510,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                                     className="absolute top-0 left-0 h-px transition-all duration-500 ease-out"
                                     style={{
                                         width: currentIdx === 0 ? '0%' : `${(currentIdx / (WORKFLOW_STEPS.length - 1)) * 100}%`,
-                                        background: '#2aada0',
+                                        background: '#3B8A4B',
                                     }}
                                 />
                             </div>
@@ -1547,7 +1535,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                                                 isPast
                                                     ? 'bg-slate-800 dark:bg-slate-200 border-slate-800 dark:border-slate-200'
                                                     : isCurrent
-                                                    ? 'bg-white dark:bg-slate-900 border-[#2aada0]'
+                                                    ? 'bg-white dark:bg-slate-900 border-[#3B8A4B]'
                                                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
                                             }`}
                                         >
@@ -1556,7 +1544,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                                             ) : (
                                                 <Icon
                                                     size={12}
-                                                    className={isCurrent ? 'text-[#2aada0]' : 'text-slate-300 dark:text-slate-600'}
+                                                    className={isCurrent ? 'text-[#3B8A4B]' : 'text-slate-300 dark:text-slate-600'}
                                                 />
                                             )}
                                         </div>
@@ -2065,7 +2053,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                                             {formatDuration(timeLogs.reduce((acc, l) => acc + l.duration, 0))}
                                         </div>
                                         <div className="mt-2 text-xs font-medium text-slate-400">
-                                            Depuis le {new Date(project.createdAt).toLocaleDateString()}
+                                            Depuis le {new Date(project.createdAt).toLocaleDateString('fr-CH')}
                                         </div>
                                     </div>
                                 </div>
@@ -2096,7 +2084,7 @@ const ClientViewInner: React.FC<ClientViewProps> = ({ project, onBack, onUpdateP
                                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                                                     {timeLogs.map(log => (
                                                         <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-sm group">
-                                                            <td className="p-4 text-slate-500 tabular-nums text-xs">{new Date(log.date).toLocaleDateString()}</td>
+                                                            <td className="p-4 text-slate-500 tabular-nums text-xs">{new Date(log.date).toLocaleDateString('fr-CH')}</td>
                                                             <td className="p-4">
                                                                 {editingLogId === log.id ? (
                                                                     <div className="flex gap-2">

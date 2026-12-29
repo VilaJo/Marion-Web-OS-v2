@@ -10,20 +10,20 @@ import { isUnpaidInvoice } from './invoiceEngine';
 
 /** Couleurs dossier = rail sidebar Dashboard / Roadmap */
 export const FOLDER_STATUS_COLOR: Record<ProjectStatus, string> = {
-    [ProjectStatus.EN_COURS]: '#2aada0',
-    [ProjectStatus.MAINTENANCE]: '#4a72c4',
-    [ProjectStatus.ASSOCIATION]: '#7C9A7E',
-    [ProjectStatus.PROSPECT]: '#b05070',
-    [ProjectStatus.ARCHIVED]: '#8A8A8E',
+    [ProjectStatus.EN_COURS]: '#3B8A4B',
+    [ProjectStatus.MAINTENANCE]: '#9A4A6B',
+    [ProjectStatus.ASSOCIATION]: '#A05C08',
+    [ProjectStatus.PROSPECT]: '#D42A3C',
+    [ProjectStatus.ARCHIVED]: '#8F5E5C',
 };
 
 /** Dégradé avatar aligné sur le dossier (fiches / tableau) */
 export const FOLDER_STATUS_AVATAR: Record<ProjectStatus, string> = {
-    [ProjectStatus.EN_COURS]: 'from-[#2aada0] to-[#1e8f85]',
-    [ProjectStatus.MAINTENANCE]: 'from-[#4a72c4] to-[#3a5ba8]',
-    [ProjectStatus.ASSOCIATION]: 'from-[#7C9A7E] to-[#647D66]',
-    [ProjectStatus.PROSPECT]: 'from-[#b05070] to-[#8f3f5a]',
-    [ProjectStatus.ARCHIVED]: 'from-[#8A8A8E] to-[#6b6b70]',
+    [ProjectStatus.EN_COURS]: 'from-[#3B8A4B] to-[#2C7446]',
+    [ProjectStatus.MAINTENANCE]: 'from-[#9A4A6B] to-[#7C3853]',
+    [ProjectStatus.ASSOCIATION]: 'from-[#A05C08] to-[#844A0A]',
+    [ProjectStatus.PROSPECT]: 'from-[#D42A3C] to-[#A81F30]',
+    [ProjectStatus.ARCHIVED]: 'from-[#8F5E5C] to-[#683A42]',
 };
 
 export const getFolderStatusColor = (status: ProjectStatus): string =>
@@ -73,10 +73,16 @@ export const getNextDeadline = (project: Project): { title: string; date: string
     return null;
 };
 
+/** Jours entiers entre aujourd'hui et une date (0 = aujourd'hui), selon le calendrier local. */
+export const daysFromToday = (dateString: string): number => {
+    const d = new Date(dateString);
+    const now = new Date();
+    return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+};
+
 export const formatRelativeDate = (dateString: string): string => {
     const date = new Date(dateString);
-    const now = new Date();
-    const diffDays = Math.floor((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = daysFromToday(dateString);
 
     if (diffDays === 0) return "aujourd'hui";
     if (diffDays === 1) return "demain";
@@ -108,78 +114,78 @@ export const getStatusColors = (status: ProjectStatus): StatusColorSet => {
     switch (status) {
         case ProjectStatus.EN_COURS:
             return {
-                primary: hex, secondary: '#1e8f85',
-                cardBg: 'bg-[#2aada0]/5 dark:bg-[#2aada0]/10',
-                border: 'border-[#2aada0]/25 dark:border-[#2aada0]/30',
-                glow1: 'bg-[#2aada0]/40', glow2: 'bg-[#4a72c4]/30',
-                bar: 'bg-[#2aada0]',
-                barHover: 'from-[#2aada0] to-[#1e8f85]',
+                primary: hex, secondary: '#2C7446',
+                cardBg: 'bg-[#3B8A4B]/5 dark:bg-[#3B8A4B]/10',
+                border: 'border-[#3B8A4B]/25 dark:border-[#3B8A4B]/30',
+                glow1: 'bg-[#3B8A4B]/40', glow2: 'bg-[#9A4A6B]/30',
+                bar: 'bg-[#3B8A4B]',
+                barHover: 'from-[#3B8A4B] to-[#2C7446]',
                 avatarBg: FOLDER_STATUS_AVATAR[status],
                 avatarText: 'text-white',
-                progress: 'from-[#2aada0] to-[#1e8f85]',
-                hoverBorder: 'hover:border-[#2aada0]/50',
+                progress: 'from-[#3B8A4B] to-[#2C7446]',
+                hoverBorder: 'hover:border-[#3B8A4B]/50',
                 hoverShadow: 'hover:shadow-none',
-                hoverText: 'group-hover:text-[#2aada0]',
+                hoverText: 'group-hover:text-[#3B8A4B]',
             };
         case ProjectStatus.MAINTENANCE:
             return {
-                primary: hex, secondary: '#3a5ba8',
-                cardBg: 'bg-[#4a72c4]/5 dark:bg-[#4a72c4]/10',
-                border: 'border-[#4a72c4]/25 dark:border-[#4a72c4]/30',
-                glow1: 'bg-[#4a72c4]/40', glow2: 'bg-[#2aada0]/25',
-                bar: 'bg-[#4a72c4]',
-                barHover: 'from-[#4a72c4] to-[#3a5ba8]',
+                primary: hex, secondary: '#7C3853',
+                cardBg: 'bg-[#9A4A6B]/5 dark:bg-[#9A4A6B]/10',
+                border: 'border-[#9A4A6B]/25 dark:border-[#9A4A6B]/30',
+                glow1: 'bg-[#9A4A6B]/40', glow2: 'bg-[#3B8A4B]/25',
+                bar: 'bg-[#9A4A6B]',
+                barHover: 'from-[#9A4A6B] to-[#7C3853]',
                 avatarBg: FOLDER_STATUS_AVATAR[status],
                 avatarText: 'text-white',
-                progress: 'from-[#4a72c4] to-[#3a5ba8]',
-                hoverBorder: 'hover:border-[#4a72c4]/50',
+                progress: 'from-[#9A4A6B] to-[#7C3853]',
+                hoverBorder: 'hover:border-[#9A4A6B]/50',
                 hoverShadow: 'hover:shadow-none',
-                hoverText: 'group-hover:text-[#4a72c4]',
+                hoverText: 'group-hover:text-[#9A4A6B]',
             };
         case ProjectStatus.ASSOCIATION:
             return {
-                primary: hex, secondary: '#647D66',
-                cardBg: 'bg-[#7C9A7E]/5 dark:bg-[#7C9A7E]/10',
-                border: 'border-[#7C9A7E]/25 dark:border-[#7C9A7E]/30',
-                glow1: 'bg-[#7C9A7E]/40', glow2: 'bg-[#2aada0]/25',
-                bar: 'bg-[#7C9A7E]',
-                barHover: 'from-[#7C9A7E] to-[#647D66]',
+                primary: hex, secondary: '#844A0A',
+                cardBg: 'bg-[#A05C08]/5 dark:bg-[#A05C08]/10',
+                border: 'border-[#A05C08]/25 dark:border-[#A05C08]/30',
+                glow1: 'bg-[#A05C08]/40', glow2: 'bg-[#3B8A4B]/25',
+                bar: 'bg-[#A05C08]',
+                barHover: 'from-[#A05C08] to-[#844A0A]',
                 avatarBg: FOLDER_STATUS_AVATAR[status],
                 avatarText: 'text-white',
-                progress: 'from-[#7C9A7E] to-[#647D66]',
-                hoverBorder: 'hover:border-[#7C9A7E]/50',
+                progress: 'from-[#A05C08] to-[#844A0A]',
+                hoverBorder: 'hover:border-[#A05C08]/50',
                 hoverShadow: 'hover:shadow-none',
-                hoverText: 'group-hover:text-[#7C9A7E]',
+                hoverText: 'group-hover:text-[#A05C08]',
             };
         case ProjectStatus.PROSPECT:
             return {
-                primary: hex, secondary: '#8f3f5a',
-                cardBg: 'bg-[#b05070]/5 dark:bg-[#b05070]/10',
-                border: 'border-[#b05070]/25 dark:border-[#b05070]/30',
-                glow1: 'bg-[#b05070]/40', glow2: 'bg-[#4a72c4]/25',
-                bar: 'bg-[#b05070]',
-                barHover: 'from-[#b05070] to-[#8f3f5a]',
+                primary: hex, secondary: '#A81F30',
+                cardBg: 'bg-[#D42A3C]/5 dark:bg-[#D42A3C]/10',
+                border: 'border-[#D42A3C]/25 dark:border-[#D42A3C]/30',
+                glow1: 'bg-[#D42A3C]/40', glow2: 'bg-[#9A4A6B]/25',
+                bar: 'bg-[#D42A3C]',
+                barHover: 'from-[#D42A3C] to-[#A81F30]',
                 avatarBg: FOLDER_STATUS_AVATAR[status],
                 avatarText: 'text-white',
-                progress: 'from-[#b05070] to-[#8f3f5a]',
-                hoverBorder: 'hover:border-[#b05070]/50',
+                progress: 'from-[#D42A3C] to-[#A81F30]',
+                hoverBorder: 'hover:border-[#D42A3C]/50',
                 hoverShadow: 'hover:shadow-none',
-                hoverText: 'group-hover:text-[#b05070]',
+                hoverText: 'group-hover:text-[#D42A3C]',
             };
         case ProjectStatus.ARCHIVED:
             return {
-                primary: hex, secondary: '#6b6b70',
-                cardBg: 'bg-[#8A8A8E]/5 dark:bg-[#8A8A8E]/10',
-                border: 'border-[#8A8A8E]/25 dark:border-[#8A8A8E]/30',
-                glow1: 'bg-[#8A8A8E]/40', glow2: 'bg-slate-400/30',
-                bar: 'bg-[#8A8A8E]',
-                barHover: 'from-[#8A8A8E] to-[#6b6b70]',
+                primary: hex, secondary: '#683A42',
+                cardBg: 'bg-[#8F5E5C]/5 dark:bg-[#8F5E5C]/10',
+                border: 'border-[#8F5E5C]/25 dark:border-[#8F5E5C]/30',
+                glow1: 'bg-[#8F5E5C]/40', glow2: 'bg-slate-400/30',
+                bar: 'bg-[#8F5E5C]',
+                barHover: 'from-[#8F5E5C] to-[#683A42]',
                 avatarBg: FOLDER_STATUS_AVATAR[status],
                 avatarText: 'text-white',
-                progress: 'from-[#8A8A8E] to-[#6b6b70]',
-                hoverBorder: 'hover:border-[#8A8A8E]/50',
+                progress: 'from-[#8F5E5C] to-[#683A42]',
+                hoverBorder: 'hover:border-[#8F5E5C]/50',
                 hoverShadow: 'hover:shadow-none',
-                hoverText: 'group-hover:text-[#8A8A8E]',
+                hoverText: 'group-hover:text-[#8F5E5C]',
             };
         default: {
             const _exhaustive: never = status;

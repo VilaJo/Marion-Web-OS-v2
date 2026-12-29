@@ -34,7 +34,7 @@ export const InvoicePage: React.FC = () => {
     // Redirect if project not found after loading
     useEffect(() => {
         if (!project && projects.length > 0 && decodedId) {
-            navigate('/', { replace: true });
+            navigate('/clients', { replace: true });
         }
     }, [project, projects.length, decodedId, navigate]);
 

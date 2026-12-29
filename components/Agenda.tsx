@@ -45,7 +45,7 @@ const GCAL_CATEGORIES: Record<string, { label: string; color: string; bg: string
     'Anniversaire':     { label: 'Anniversaire',     color: '#7986CB', bg: 'bg-[#7986CB]/10', text: 'text-[#7986CB]', border: 'border-[#7986CB]/30', darkBg: 'dark:bg-[#7986CB]/20', darkText: 'dark:text-[#C5CAE9]' },
     'Facturation':      { label: 'Facturation',      color: '#F6BF26', bg: 'bg-[#F6BF26]/10', text: 'text-[#b8860b]', border: 'border-[#F6BF26]/30', darkBg: 'dark:bg-[#F6BF26]/20', darkText: 'dark:text-[#FFF176]' },
     'Perso':            { label: 'Perso',            color: '#8E24AA', bg: 'bg-[#8E24AA]/10', text: 'text-[#8E24AA]', border: 'border-[#8E24AA]/30', darkBg: 'dark:bg-[#8E24AA]/20', darkText: 'dark:text-[#CE93D8]' },
-    'Maintenances':     { label: 'Maintenances',     color: '#E67C73', bg: 'bg-[#E67C73]/10', text: 'text-[#E67C73]', border: 'border-[#E67C73]/30', darkBg: 'dark:bg-[#E67C73]/20', darkText: 'dark:text-[#EF9A9A]' },
+    'Maintenances':     { label: 'Maintenances',     color: '#E8616A', bg: 'bg-[#E8616A]/10', text: 'text-[#E8616A]', border: 'border-[#E8616A]/30', darkBg: 'dark:bg-[#E8616A]/20', darkText: 'dark:text-[#EF9A9A]' },
     'Sport':            { label: 'Sport',            color: '#33B679', bg: 'bg-[#33B679]/10', text: 'text-[#33B679]', border: 'border-[#33B679]/30', darkBg: 'dark:bg-[#33B679]/20', darkText: 'dark:text-[#81C784]' },
 };
 
@@ -660,7 +660,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
 
     const getEventDotStyle = (type: string): React.CSSProperties => {
         const cat = GCAL_CATEGORIES[type];
-        if (!cat) return { backgroundColor: '#94A3B8' };
+        if (!cat) return { backgroundColor: '#8F5E5C' };
         return { backgroundColor: cat.color };
     };
 
@@ -672,7 +672,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
 
     const getEventChipInline = (type: string): React.CSSProperties => {
         const cat = GCAL_CATEGORIES[type];
-        if (!cat) return { backgroundColor: '#64748B' };
+        if (!cat) return { backgroundColor: '#7D4B50' };
         return { backgroundColor: cat.color };
     };
 
@@ -1146,7 +1146,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                         </button>
                         <span className="text-sm font-medium w-28 md:w-44 text-center capitalize truncate text-slate-800 dark:text-slate-100">
                             {viewMode === 'day' ? format(currentDate, 'EEEE d MMMM', { locale: fr }) :
-                             viewMode === 'week' ? `Semaine ${format(currentDate, 'w')}` :
+                             viewMode === 'week' ? `Semaine ${format(currentDate, 'I')}` :
                              format(currentDate, 'MMMM yyyy', { locale: fr })}
                         </span>
                         <button 
@@ -1167,7 +1167,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                 </div>
             </div>
             {googleConnectError && (
-                <div className="px-4 md:px-5 py-2 border-b border-slate-200 dark:border-slate-800 text-[11px] text-[#b05070] bg-slate-50 dark:bg-slate-900">
+                <div className="px-4 md:px-5 py-2 border-b border-slate-200 dark:border-slate-800 text-[11px] text-[#D42A3C] bg-slate-50 dark:bg-slate-900">
                     {googleConnectError}
                 </div>
             )}
@@ -1208,7 +1208,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                     onChange={() => setVisibleSources(prev => ({ ...prev, local: !prev.local }))}
                                     className="w-4 h-4 rounded accent-orange-500 cursor-pointer"
                                 />
-                                <span className="w-3 h-3 rounded-sm bg-[#7C9A7E] flex-shrink-0" />
+                                <span className="w-3 h-3 rounded-sm bg-[#A05C08] flex-shrink-0" />
                                 <span className="text-sm text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">Eonora Tech OS</span>
                             </label>
                             {googleCalendarConnected ? (
@@ -1270,7 +1270,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                 onClick={() => setMaintenancesOverview((v) => !v)}
                                 className={`text-[10px] font-semibold px-2 py-1 rounded-md border transition-colors ${
                                     maintenancesOverview
-                                        ? 'bg-[#E67C73]/15 text-[#E67C73] border-[#E67C73]/40'
+                                        ? 'bg-[#E8616A]/15 text-[#E8616A] border-[#E8616A]/40'
                                         : 'text-slate-500 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                                 }`}
                             >
@@ -1329,7 +1329,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                                     setCurrentDate(parseISO(ev.date));
                                                     setViewMode('day');
                                                 }}
-                                                className="w-full text-left px-2 py-1.5 rounded-md border border-[#E67C73]/25 hover:bg-[#E67C73]/10 transition-colors"
+                                                className="w-full text-left px-2 py-1.5 rounded-md border border-[#E8616A]/25 hover:bg-[#E8616A]/10 transition-colors"
                                             >
                                                 <div className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">{ev.title}</div>
                                                 <div className="text-[10px] text-slate-500 flex justify-between gap-2">
@@ -1337,7 +1337,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                                         {ev.date}
                                                         {ev.startTime ? ` · ${ev.startTime}` : ''}
                                                     </span>
-                                                    <span className={days < 0 ? 'text-slate-400' : days <= 1 ? 'text-[#E67C73] font-semibold' : ''}>
+                                                    <span className={days < 0 ? 'text-slate-400' : days <= 1 ? 'text-[#E8616A] font-semibold' : ''}>
                                                         {status}
                                                     </span>
                                                 </div>
@@ -1351,7 +1351,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                 </div>
 
                 {/* Grid */}
-                <div ref={expandedGridRef} className="flex-1 overflow-y-auto relative no-scrollbar bg-white dark:bg-[#0B0F19] pt-4 pb-20">
+                <div ref={expandedGridRef} className="flex-1 overflow-y-auto relative no-scrollbar bg-white dark:bg-[#280E24] pt-4 pb-20">
                     {viewMode === 'month' ? (
                         <div className="h-full flex flex-col">
                             {/* Day name headers */}
@@ -1385,7 +1385,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                         >
                                             <div className={`text-xs font-bold mb-1 flex justify-end ${!isCurrentMonth ? 'text-slate-400 dark:text-slate-600' : 'text-slate-700 dark:text-slate-300'}`}>
                                                 {isToday ? (
-                                                    <span className="w-7 h-7 flex items-center justify-center rounded-full bg-[#7C9A7E] text-white text-xs font-bold">
+                                                    <span className="w-7 h-7 flex items-center justify-center rounded-full bg-[#A05C08] text-white text-xs font-bold">
                                                         {d.getDate()}
                                                     </span>
                                                 ) : (
@@ -1423,7 +1423,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                                 ))}
                                                 {moreCount > 0 && (
                                                     <div 
-                                                        className="text-[11px] font-medium text-[#2aada0] hover:underline cursor-pointer px-1.5"
+                                                        className="text-[11px] font-medium text-[#3B8A4B] hover:underline cursor-pointer px-1.5"
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             setCurrentDate(d);
@@ -1459,10 +1459,10 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                     return (
                                         <div key={d.toISOString()} className="flex-1 flex flex-col min-w-[150px]">
                                             <div className={`text-center py-2 border-b border-slate-200 dark:border-slate-700 sticky top-0 bg-white/95 dark:bg-slate-900/95 z-10 backdrop-blur-sm`}>
-                                                <div className={`text-[11px] uppercase font-bold tracking-wider ${isDayToday ? 'text-[#2aada0]' : 'text-slate-500 dark:text-slate-400'}`}>{format(d, 'EEE', { locale: fr })}</div>
+                                                <div className={`text-[11px] uppercase font-bold tracking-wider ${isDayToday ? 'text-[#3B8A4B]' : 'text-slate-500 dark:text-slate-400'}`}>{format(d, 'EEE', { locale: fr })}</div>
                                                 <div className="flex justify-center mt-0.5">
                                                     {isDayToday ? (
-                                                        <span className="w-9 h-9 flex items-center justify-center rounded-full bg-[#7C9A7E] text-white text-lg font-serif font-bold">
+                                                        <span className="w-9 h-9 flex items-center justify-center rounded-full bg-[#A05C08] text-white text-lg font-serif font-bold">
                                                             {d.getDate()}
                                                         </span>
                                                     ) : (
@@ -1510,7 +1510,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                             </button>
                         </div>
                         {googleConnectError && (
-                            <p className="text-[11px] text-[#b05070] pl-5">{googleConnectError}</p>
+                            <p className="text-[11px] text-[#D42A3C] pl-5">{googleConnectError}</p>
                         )}
                     </div>
                 )}
@@ -1549,9 +1549,9 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                 title={`Synchronisé avec ${googleCalendarEmail || 'Google Calendar'}`}
                             >
                                 {isSyncing ? (
-                                    <div className="w-3 h-3 border-2 border-[#2aada0] border-t-transparent rounded-full animate-spin" />
+                                    <div className="w-3 h-3 border-2 border-[#3B8A4B] border-t-transparent rounded-full animate-spin" />
                                 ) : (
-                                    <div className="w-1.5 h-1.5 bg-[#2aada0] rounded-full" />
+                                    <div className="w-1.5 h-1.5 bg-[#3B8A4B] rounded-full" />
                                 )}
                                 <span className="hidden sm:inline">Sync</span>
                             </div>
@@ -1569,7 +1569,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                         
                         <button
                             onClick={() => setCurrentDate(new Date())}
-                            className="p-2 border border-slate-200 dark:border-slate-700 rounded-md text-slate-500 hover:text-[#2aada0] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                            className="p-2 border border-slate-200 dark:border-slate-700 rounded-md text-slate-500 hover:text-[#3B8A4B] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                             title="Aujourd'hui"
                             aria-label="Aller à aujourd'hui"
                         >
@@ -1577,7 +1577,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                         </button>
                         <button
                             onClick={() => setShowLocationModal(true)}
-                            className="flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-slate-500 hover:text-[#2aada0] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-slate-500 hover:text-[#3B8A4B] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                             title="Changer de ville"
                         >
                             <MapPin size={18} />
@@ -1590,7 +1590,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                         </button>
                         <button 
                             onClick={() => setIsExpanded(true)} 
-                            className="p-2 bg-slate-100 dark:bg-slate-800 rounded-full text-slate-500 hover:text-[#2aada0] transition-colors" 
+                            className="p-2 bg-slate-100 dark:bg-slate-800 rounded-full text-slate-500 hover:text-[#3B8A4B] transition-colors" 
                             title="Agrandir"
                             aria-label="Agrandir l'agenda"
                         >
@@ -1617,7 +1617,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                     </div>
                     <button 
                         onClick={() => { setIsEditing(false); setEventForm({ date: toISODate(currentDate), startTime: '09:00', duration: 60, originalTimezone: localTimezone, type: 'To do pro' }); setShowEventModal(true); }}
-                        className="absolute bottom-4 right-4 w-12 h-12 bg-[#7C9A7E] text-white rounded-full shadow-lg shadow-sage-200/50 dark:shadow-none flex items-center justify-center hover:scale-110 transition-transform z-20"
+                        className="absolute bottom-4 right-4 w-12 h-12 bg-[#A05C08] text-white rounded-full shadow-lg shadow-sage-200/50 dark:shadow-none flex items-center justify-center hover:scale-110 transition-transform z-20"
                     >
                         <Plus size={24} />
                     </button>
@@ -1644,7 +1644,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                                     }
                                                 }}
                                                 placeholder="Ex: Brief Client..." 
-                                                className="w-full text-xl font-serif border-b-2 border-slate-200 bg-transparent py-2 focus:border-[#2aada0] focus:outline-none dark:text-white" 
+                                                className="w-full text-xl font-serif border-b-2 border-slate-200 bg-transparent py-2 focus:border-[#3B8A4B] focus:outline-none dark:text-white" 
                                             />
                                         </div>
                                         
@@ -1761,7 +1761,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                                                  <textarea 
                                                                     value={eventForm.description || ''}
                                                                     onChange={e => setEventForm({...eventForm, description: e.target.value})}
-                                                                    className="w-full bg-slate-50 dark:bg-slate-800 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#2aada0] h-24 resize-none dark:text-white"
+                                                                    className="w-full bg-slate-50 dark:bg-slate-800 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#3B8A4B] h-24 resize-none dark:text-white"
                                                                     placeholder="Détails de l'événement..."
                                                                  />
                                                             </div>                    <div>
@@ -1785,7 +1785,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                             onDeleteEvent(eventForm.id!);
                             setShowEventModal(false);
                         }} className="text-red-500 font-bold text-sm">Supprimer</button>}
-                        <button onClick={handleSaveEvent} className="bg-[#7C9A7E] text-white px-6 py-2 rounded-full font-bold ml-auto">{isEditing ? 'Sauvegarder' : 'Créer'}</button>
+                        <button onClick={handleSaveEvent} className="bg-[#A05C08] text-white px-6 py-2 rounded-full font-bold ml-auto">{isEditing ? 'Sauvegarder' : 'Créer'}</button>
                     </div>
                 </div>
             </Modal>
@@ -1800,7 +1800,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                             placeholder="Rechercher une ville..."
                             value={locationSearchQuery}
                             onChange={(e) => setLocationSearchQuery(e.target.value)}
-                            className="w-full bg-slate-100 dark:bg-slate-900 border-0 rounded-xl pl-10 pr-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#2aada0] dark:text-white"
+                            className="w-full bg-slate-100 dark:bg-slate-900 border-0 rounded-xl pl-10 pr-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#3B8A4B] dark:text-white"
                             autoFocus
                         />
                         {locationSearchQuery && (
@@ -1867,8 +1867,8 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                         key={city.tz}
                                         className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
                                             customCity === city.name
-                                            ? 'bg-gradient-to-r from-[#b05070]/20 to-[#2aada0]/20 dark:from-[#b05070]/30 dark:to-[#2aada0]/30 border-[#2aada0] shadow-sm ring-1 ring-[#2aada0]/30' 
-                                            : 'bg-gradient-to-r from-amber-50/30 to-orange-50/30 dark:from-slate-800 dark:to-slate-800 border-amber-200/50 dark:border-slate-700 hover:border-[#2aada0]'
+                                            ? 'bg-gradient-to-r from-[#D42A3C]/20 to-[#3B8A4B]/20 dark:from-[#D42A3C]/30 dark:to-[#3B8A4B]/30 border-[#3B8A4B] shadow-sm ring-1 ring-[#3B8A4B]/30' 
+                                            : 'bg-gradient-to-r from-amber-50/30 to-orange-50/30 dark:from-slate-800 dark:to-slate-800 border-amber-200/50 dark:border-slate-700 hover:border-[#3B8A4B]'
                                         }`}
                                     >
                                         <button
@@ -1913,7 +1913,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
                                     key={city.name}
                                     className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
                                         customCity === city.name
-                                        ? 'bg-orange-500/15 dark:bg-orange-500/25 border-[#2aada0] ring-1 ring-[#2aada0]/30' 
+                                        ? 'bg-orange-500/15 dark:bg-orange-500/25 border-[#3B8A4B] ring-1 ring-[#3B8A4B]/30' 
                                         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                                     }`}
                                 >

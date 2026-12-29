@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { Play, Square, Pause, Clock, ChevronUp, ChevronDown } from 'lucide-react';
 import { Project, ProjectStatus } from '../types';
@@ -74,7 +75,7 @@ export const TimeTracker: React.FC<TimeTrackerProps> = ({ projects = [], client 
         };
 
         try {
-            await fetch('/api/v1/time/log', {
+            await apiFetch('/api/v1/time/log', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

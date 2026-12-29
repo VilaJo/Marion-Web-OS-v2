@@ -31,9 +31,9 @@ const DEFAULT_BAR_DAYS = 14;
 /** Couleurs par étape kanban (todo / doing / done) + retard */
 const STAGE_COLOR = {
     todo: '#8B92A5',
-    doing: '#4a72c4',
-    done: '#2aada0',
-    overdue: '#b05070',
+    doing: '#9A4A6B',
+    done: '#3B8A4B',
+    overdue: '#D42A3C',
 } as const;
 
 type StageKey = keyof typeof STAGE_COLOR;
@@ -56,9 +56,9 @@ const FOLDER_ORDER: ProjectStatus[] = [
 const STATUS_DOT = FOLDER_STATUS_COLOR;
 
 const HEALTH_DOT: Record<'good' | 'warning' | 'danger', string> = {
-    good: '#2aada0',
+    good: '#3B8A4B',
     warning: '#d4a017',
-    danger: '#b05070',
+    danger: '#D42A3C',
 };
 
 function startOfMonth(d: Date): Date {
@@ -113,23 +113,23 @@ function buildDemoProjects(): Project[] {
     });
 
     return [
-        mk('Atelier Nord', 'from-[#4a72c4] to-[#2aada0]', [
+        mk('Atelier Nord', 'from-[#9A4A6B] to-[#3B8A4B]', [
             { title: 'UI Refresh', offset: 8, column: 'doing' },
             { title: 'Core screens', offset: 22 },
             { title: 'Polish', offset: 40 },
             { title: 'Public Beta', offset: 62 },
         ]),
-        mk('Clinique Léman', 'from-[#b05070] to-[#4a72c4]', [
+        mk('Clinique Léman', 'from-[#D42A3C] to-[#9A4A6B]', [
             { title: 'Formulaire RDV', offset: 5, completed: true, column: 'done' },
             { title: 'SEO local', offset: 28 },
             { title: 'Go-live', offset: 55 },
         ]),
-        mk('Maison Verte', 'from-[#7C9A7E] to-[#2aada0]', [
+        mk('Maison Verte', 'from-[#A05C08] to-[#3B8A4B]', [
             { title: 'Photos produits', offset: 12 },
             { title: 'Checkout Stripe', offset: 35 },
             { title: 'Livraison v1', offset: 68 },
         ]),
-        mk('Bureau Alpin', 'from-[#4a72c4] to-[#b05070]', [
+        mk('Bureau Alpin', 'from-[#9A4A6B] to-[#D42A3C]', [
             { title: 'Infra stability', offset: 15, column: 'doing' },
             { title: 'Mobile apps', offset: 48 },
         ]),
@@ -274,16 +274,16 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
     };
 
     return (
-        <div className="rounded-lg border border-[#E0DFDB] dark:border-[#262626] bg-white dark:bg-[#151516] overflow-hidden flex flex-col md:flex-row min-h-[460px] shadow-sm dark:shadow-none">
+        <div className="rounded-lg border border-[#E0DFDB] dark:border-[#5F3049] bg-white dark:bg-[#371630] overflow-hidden flex flex-col md:flex-row min-h-[460px] shadow-sm dark:shadow-none">
             {/* Left rail — dossiers + clients */}
-            <aside className="md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-[#E0DFDB] dark:border-[#262626] flex flex-col bg-[#F8F7F4] dark:bg-[#111318] max-h-[70vh] md:max-h-none">
+            <aside className="md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-[#E0DFDB] dark:border-[#5F3049] flex flex-col bg-[#F8F7F4] dark:bg-[#111318] max-h-[70vh] md:max-h-none">
                 {/* Dossiers */}
-                <div className="border-b border-slate-100 dark:border-[#262626]">
+                <div className="border-b border-slate-100 dark:border-[#5F3049]">
                     <div className="px-3 py-2.5 flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-[#8A8A8E]">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-[#8F5E5C]">
                             Dossiers
                         </span>
-                        <span className="text-[10px] tabular-nums text-slate-400 dark:text-[#8A8A8E]">
+                        <span className="text-[10px] tabular-nums text-slate-400 dark:text-[#8F5E5C]">
                             {folderCounts.Tous}
                         </span>
                     </div>
@@ -294,15 +294,15 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                             className={`relative w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-[13px] transition-colors ${
                                 folder === 'Tous'
                                     ? 'bg-slate-200/70 dark:bg-white/[0.06] text-slate-900 dark:text-white font-medium'
-                                    : 'text-slate-600 dark:text-[#8A8A8E] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
+                                    : 'text-slate-600 dark:text-[#8F5E5C] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
                             }`}
                         >
                             {folder === 'Tous' && (
-                                <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#4a72c4]" />
+                                <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#9A4A6B]" />
                             )}
                             {folder === 'Tous' ? <FolderOpen size={13} className="shrink-0" /> : <Folder size={13} className="shrink-0 opacity-70" />}
                             <span className="flex-1 truncate">Tous</span>
-                            <span className="text-[11px] tabular-nums text-slate-400 dark:text-[#8A8A8E]">{folderCounts.Tous}</span>
+                            <span className="text-[11px] tabular-nums text-slate-400 dark:text-[#8F5E5C]">{folderCounts.Tous}</span>
                         </button>
                         {FOLDER_ORDER.map((status) => {
                             const active = folder === status;
@@ -314,18 +314,18 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                     className={`relative w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-[13px] transition-colors ${
                                         active
                                             ? 'bg-slate-200/70 dark:bg-white/[0.06] text-slate-900 dark:text-white font-medium'
-                                            : 'text-slate-600 dark:text-[#8A8A8E] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
+                                            : 'text-slate-600 dark:text-[#8F5E5C] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
                                     }`}
                                 >
                                     {active && (
-                                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#4a72c4]" />
+                                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#9A4A6B]" />
                                     )}
                                     <span
                                         className="w-1.5 h-1.5 rounded-full shrink-0"
                                         style={{ backgroundColor: STATUS_DOT[status] }}
                                     />
                                     <span className="flex-1 truncate">{status}</span>
-                                    <span className="text-[11px] tabular-nums text-slate-400 dark:text-[#8A8A8E]">
+                                    <span className="text-[11px] tabular-nums text-slate-400 dark:text-[#8F5E5C]">
                                         {folderCounts[status] || 0}
                                     </span>
                                 </button>
@@ -335,11 +335,11 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                 </div>
 
                 {/* Clients */}
-                <div className="px-3 py-2 border-b border-slate-100 dark:border-[#262626] flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-[#8A8A8E]">
+                <div className="px-3 py-2 border-b border-slate-100 dark:border-[#5F3049] flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-[#8F5E5C]">
                         Clients
                     </span>
-                    <span className="text-[10px] tabular-nums text-slate-400 dark:text-[#8A8A8E]">
+                    <span className="text-[10px] tabular-nums text-slate-400 dark:text-[#8F5E5C]">
                         {rows.length} · {totalOpen} ouvertes
                     </span>
                 </div>
@@ -350,14 +350,14 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                         className={`w-full flex items-center justify-between px-3 py-2 text-left text-[13px] transition-colors ${
                             selectedId === null
                                 ? 'bg-slate-200/60 dark:bg-white/[0.06] text-slate-900 dark:text-white font-medium'
-                                : 'text-slate-600 dark:text-[#8A8A8E] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
+                                : 'text-slate-600 dark:text-[#8F5E5C] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
                         }`}
                     >
                         <span>Tous les clients</span>
-                        <span className="text-[11px] tabular-nums text-slate-400 dark:text-[#8A8A8E]">{rows.length}</span>
+                        <span className="text-[11px] tabular-nums text-slate-400 dark:text-[#8F5E5C]">{rows.length}</span>
                     </button>
                     {rows.length === 0 && (
-                        <p className="px-3 py-4 text-[12px] text-slate-400 dark:text-[#8A8A8E]">
+                        <p className="px-3 py-4 text-[12px] text-slate-400 dark:text-[#8F5E5C]">
                             Aucun client dans ce dossier.
                         </p>
                     )}
@@ -372,15 +372,15 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                 className={`relative w-full flex items-start gap-2.5 px-3 py-2.5 text-left transition-colors ${
                                     active
                                         ? 'bg-slate-200/60 dark:bg-white/[0.06] text-slate-900 dark:text-white'
-                                        : 'text-slate-600 dark:text-[#8A8A8E] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
+                                        : 'text-slate-600 dark:text-[#8F5E5C] hover:bg-slate-100/80 dark:hover:bg-white/[0.03]'
                                 }`}
                                 title="Clic = filtrer · Double-clic = ouvrir"
                             >
                                 {active && (
-                                    <span className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[#4a72c4]" />
+                                    <span className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[#9A4A6B]" />
                                 )}
                                 <span
-                                    className={`mt-0.5 w-6 h-6 rounded-[6px] bg-gradient-to-br ${project.avatarColor || 'from-[#4a72c4] to-[#2aada0]'} flex items-center justify-center text-white text-[9px] font-semibold shrink-0 overflow-hidden`}
+                                    className={`mt-0.5 w-6 h-6 rounded-[6px] bg-gradient-to-br ${project.avatarColor || 'from-[#9A4A6B] to-[#3B8A4B]'} flex items-center justify-center text-white text-[9px] font-semibold shrink-0 overflow-hidden`}
                                 >
                                     {project.avatarImage ? (
                                         <img src={project.avatarImage} alt="" className="w-full h-full object-cover" />
@@ -399,10 +399,10 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                             title={health}
                                         />
                                     </span>
-                                    <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-[#8A8A8E]">
+                                    <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-[#8F5E5C]">
                                         <span
                                             className="w-1 h-1 rounded-full shrink-0"
-                                            style={{ backgroundColor: STATUS_DOT[project.status] || '#8A8A8E' }}
+                                            style={{ backgroundColor: STATUS_DOT[project.status] || '#8F5E5C' }}
                                         />
                                         <span className="truncate">{project.status}</span>
                                         {next && (
@@ -416,7 +416,7 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                 <span className={`text-[11px] tabular-nums shrink-0 mt-0.5 ${
                                     openCount > 0
                                         ? 'text-slate-600 dark:text-slate-300 font-medium'
-                                        : 'text-slate-400 dark:text-[#8A8A8E]'
+                                        : 'text-slate-400 dark:text-[#8F5E5C]'
                                 }`}>
                                     {openCount}
                                 </span>
@@ -429,12 +429,12 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
             {/* Timeline */}
             <div className="flex-1 min-w-0 flex flex-col">
                 {/* Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 dark:border-[#262626]">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 dark:border-[#5F3049]">
                     <div className="flex items-center gap-0.5">
                         <button
                             type="button"
                             onClick={() => setAnchor((a) => addMonths(a, -1))}
-                            className="p-1 rounded text-slate-500 dark:text-[#8A8A8E] hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                            className="p-1 rounded text-slate-500 dark:text-[#8F5E5C] hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                             title="Mois précédent"
                         >
                             <ChevronLeft size={15} />
@@ -449,14 +449,14 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                         <button
                             type="button"
                             onClick={() => setAnchor((a) => addMonths(a, 1))}
-                            className="p-1 rounded text-slate-500 dark:text-[#8A8A8E] hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                            className="p-1 rounded text-slate-500 dark:text-[#8F5E5C] hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                             title="Mois suivant"
                         >
                             <ChevronRight size={15} />
                         </button>
                     </div>
                     <div className="flex items-center gap-3">
-                        <div className="hidden sm:flex items-center gap-2.5 text-[10px] text-slate-400 dark:text-[#8A8A8E]">
+                        <div className="hidden sm:flex items-center gap-2.5 text-[10px] text-slate-400 dark:text-[#8F5E5C]">
                             {([
                                 ['todo', 'À faire'],
                                 ['doing', 'En cours'],
@@ -477,8 +477,8 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                             onClick={() => setUseDemo((v) => !v)}
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
                                 useDemo
-                                    ? 'text-[#4a72c4] bg-[#4a72c4]/10'
-                                    : 'text-slate-500 dark:text-[#8A8A8E] hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                                    ? 'text-[#9A4A6B] bg-[#9A4A6B]/10'
+                                    : 'text-slate-500 dark:text-[#8F5E5C] hover:bg-slate-100 dark:hover:bg-white/[0.06]'
                             }`}
                         >
                             <Sparkles size={11} />
@@ -488,7 +488,7 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                 </div>
 
                 {!hasDatedTasks && !useDemo && rows.length > 0 && (
-                    <div className="px-3 py-2 text-[11px] text-slate-400 dark:text-[#8A8A8E] border-b border-slate-100 dark:border-[#262626]">
+                    <div className="px-3 py-2 text-[11px] text-slate-400 dark:text-[#8F5E5C] border-b border-slate-100 dark:border-[#5F3049]">
                         Aucune tâche datée sur ces 3 mois — ajoute des échéances ou active la Démo.
                     </div>
                 )}
@@ -500,7 +500,7 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setUseDemo(true)}
-                                className="mt-2 text-[11px] font-medium text-[#4a72c4] hover:underline"
+                                className="mt-2 text-[11px] font-medium text-[#9A4A6B] hover:underline"
                             >
                                 Charger une démo
                             </button>
@@ -510,14 +510,14 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                     <div className="flex-1 overflow-auto">
                         <div className="min-w-[680px]">
                             {/* Month + week header */}
-                            <div className="sticky top-0 z-30 bg-white/95 dark:bg-[#151516]/95 backdrop-blur-sm border-b border-slate-100 dark:border-[#262626]">
+                            <div className="sticky top-0 z-30 bg-white/95 dark:bg-[#371630]/95 backdrop-blur-sm border-b border-slate-100 dark:border-[#5F3049]">
                                 <div className="flex">
                                     <div className="w-40 shrink-0" />
                                     <div className="flex-1 flex relative h-7">
                                         {months.map((m) => (
                                             <div
                                                 key={m.toISOString()}
-                                                className="flex items-end px-2 pb-0.5 text-[10px] font-semibold tracking-[0.16em] text-slate-400 dark:text-[#8A8A8E] border-r border-slate-100 dark:border-[#262626]/80 last:border-r-0"
+                                                className="flex items-end px-2 pb-0.5 text-[10px] font-semibold tracking-[0.16em] text-slate-400 dark:text-[#8F5E5C] border-r border-slate-100 dark:border-[#5F3049]/80 last:border-r-0"
                                                 style={{ flexGrow: daysInMonth(m), flexBasis: 0 }}
                                             >
                                                 {monthShort(m)}
@@ -531,7 +531,7 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                         {weekTicks.map((t) => (
                                             <span
                                                 key={`${t.pct}-${t.label}`}
-                                                className="absolute top-0 text-[9px] tabular-nums text-slate-400/80 dark:text-[#8A8A8E]/80 -translate-x-1/2"
+                                                className="absolute top-0 text-[9px] tabular-nums text-slate-400/80 dark:text-[#8F5E5C]/80 -translate-x-1/2"
                                                 style={{ left: `${t.pct}%` }}
                                             >
                                                 {t.label}
@@ -590,11 +590,11 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                             {/* Today */}
                                             {todayPct !== null && (
                                                 <div
-                                                    className="absolute top-0 bottom-0 w-px bg-[#b05070] z-20 pointer-events-none"
+                                                    className="absolute top-0 bottom-0 w-px bg-[#D42A3C] z-20 pointer-events-none"
                                                     style={{ left: `${todayPct}%` }}
                                                     title="Aujourd'hui"
                                                 >
-                                                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-[#b05070]" />
+                                                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-[#D42A3C]" />
                                                 </div>
                                             )}
 
@@ -651,7 +651,7 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                                     >
                                                         <div className="flex items-center gap-1 mb-0.5 -ml-0.5 min-w-0">
                                                             <StatusIcon task={task} color={barColor} />
-                                                            <span className={`text-[11px] font-medium truncate ${done ? 'text-slate-400 dark:text-[#8A8A8E] line-through' : 'text-slate-700 dark:text-slate-100'}`}>
+                                                            <span className={`text-[11px] font-medium truncate ${done ? 'text-slate-400 dark:text-[#8F5E5C] line-through' : 'text-slate-700 dark:text-slate-100'}`}>
                                                                 {task.title}
                                                             </span>
                                                         </div>
@@ -676,7 +676,7 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
                                                             )}
                                                             {/* Milestone diamond at due date */}
                                                             <div
-                                                                className="absolute top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-white dark:border-[#151516]"
+                                                                className="absolute top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 border border-white dark:border-[#371630]"
                                                                 style={{
                                                                     right: -2,
                                                                     backgroundColor: barColor,
@@ -690,7 +690,7 @@ export const ClientsRoadmap: React.FC<ClientsRoadmapProps> = ({
 
                                             {tasks.length === 0 && (
                                                 <div className="absolute inset-0 flex items-center px-3">
-                                                    <span className="text-[11px] text-slate-400 dark:text-[#8A8A8E] italic">Pas d’échéance</span>
+                                                    <span className="text-[11px] text-slate-400 dark:text-[#8F5E5C] italic">Pas d’échéance</span>
                                                 </div>
                                             )}
                                         </div>

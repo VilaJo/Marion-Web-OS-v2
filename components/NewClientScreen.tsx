@@ -335,7 +335,7 @@ export const NewClientScreen: React.FC<NewClientScreenProps> = ({ isOpen, onClos
         <div className="fixed inset-0 z-[200] animate-in fade-in duration-300">
             {/* Background */}
             <div className="absolute inset-0 bg-[#F8F7F4] dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 dark:bg-gradient-to-br" />
-            <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#A7C1A3]/20 dark:bg-orange-900/10 rounded-full blur-[120px]" />
+            <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#FFC857]/20 dark:bg-orange-900/10 rounded-full blur-[120px]" />
             <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-purple-300/15 dark:bg-purple-900/10 rounded-full blur-[100px]" />
 
             <div ref={containerRef} className="relative z-10 h-full flex flex-col">
@@ -528,13 +528,13 @@ export const NewClientScreen: React.FC<NewClientScreenProps> = ({ isOpen, onClos
                                                             onChange={(e) => updateTask(i, { title: e.target.value })}
                                                             placeholder="Nom de la tâche"
                                                             aria-label={`Tâche ${i + 1}`}
-                                                            className="flex-1 min-w-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 outline-none focus:ring-1 focus:ring-[#7C9A7E]/40"
+                                                            className="flex-1 min-w-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 outline-none focus:ring-1 focus:ring-[#A05C08]/40"
                                                         />
                                                         <input
                                                             type="date"
                                                             value={t.dueDate || ''}
                                                             onChange={(e) => updateTask(i, { dueDate: e.target.value || undefined })}
-                                                            className="w-[124px] shrink-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 py-1 outline-none focus:ring-1 focus:ring-[#7C9A7E]/40"
+                                                            className="w-[124px] shrink-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 py-1 outline-none focus:ring-1 focus:ring-[#A05C08]/40"
                                                             aria-label={`Échéance pour ${t.title || `la tâche ${i + 1}`}`}
                                                         />
                                                         <button

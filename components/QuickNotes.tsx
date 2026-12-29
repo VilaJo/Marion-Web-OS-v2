@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { apiFetch } from '../services/api';
+import { forget, trashFile } from '../services/trash';
 import { Plus, Trash2, StickyNote, Save, Search, Undo2, Pin, ArrowLeft, Mic, Sparkles, Wand2, Check, X, Command, MessageSquare, Palette, ChevronDown, Clock, Star, Grid, List, Filter } from 'lucide-react';
 import { Card } from './Shared';
 import { useUndoStore } from '../stores/useUndoStore';
+import { useNotificationStore } from '../stores/useNotificationStore';
 
 // --- Types & Constants ---
 
@@ -17,9 +20,9 @@ export interface Note {
 
 // Premium paper themes with gradients
 const NOTE_THEMES = [
-    { id: 'pearl', bg: 'bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900', text: 'text-slate-800 dark:text-slate-100', border: 'border-slate-200/60 dark:border-slate-700/60', accent: '#64748b', name: 'Perle' },
+    { id: 'pearl', bg: 'bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900', text: 'text-slate-800 dark:text-slate-100', border: 'border-slate-200/60 dark:border-slate-700/60', accent: '#7D4B50', name: 'Perle' },
     { id: 'cream', bg: 'bg-gradient-to-br from-[#FDFCF8] to-[#F5F0E6] dark:from-[#2C2B28] dark:to-[#1E1D1A]', text: 'text-[#4A453E] dark:text-[#EAE0D5]', border: 'border-[#E6E2DD]/60 dark:border-[#444]/60', accent: '#8B7355', name: 'Crème' },
-    { id: 'ocean', bg: 'bg-gradient-to-br from-[#E8F4FC] to-[#D0E8F7] dark:from-[#1A2635] dark:to-[#0F1A24]', text: 'text-[#1E3A5F] dark:text-[#B8D4E8]', border: 'border-[#B8D4E8]/60 dark:border-[#2A4158]/60', accent: '#3B82F6', name: 'Océan' },
+    { id: 'ocean', bg: 'bg-gradient-to-br from-[#E8F4FC] to-[#D0E8F7] dark:from-[#1A2635] dark:to-[#0F1A24]', text: 'text-[#1E3A5F] dark:text-[#B8D4E8]', border: 'border-[#B8D4E8]/60 dark:border-[#2A4158]/60', accent: '#9A4A6B', name: 'Océan' },
     { id: 'forest', bg: 'bg-gradient-to-br from-[#E8F5E9] to-[#C8E6C9] dark:from-[#1A2E1C] dark:to-[#0F1F10]', text: 'text-[#1B5E20] dark:text-[#A5D6A7]', border: 'border-[#A5D6A7]/60 dark:border-[#2E5930]/60', accent: '#22C55E', name: 'Forêt' },
     { id: 'sunset', bg: 'bg-gradient-to-br from-[#FFF3E0] to-[#FFE0B2] dark:from-[#2E2318] dark:to-[#1F170E]', text: 'text-[#E65100] dark:text-[#FFCC80]', border: 'border-[#FFCC80]/60 dark:border-[#5D4037]/60', accent: '#F97316', name: 'Coucher' },
     { id: 'lavender', bg: 'bg-gradient-to-br from-[#F3E5F5] to-[#E1BEE7] dark:from-[#2D1F33] dark:to-[#1A1221]', text: 'text-[#6A1B9A] dark:text-[#CE93D8]', border: 'border-[#CE93D8]/60 dark:border-[#4A235A]/60', accent: '#A855F7', name: 'Lavande' },
@@ -71,6 +74,7 @@ const formatRelativeDate = (dateStr: string) => {
 export const QuickNotes: React.FC = () => {
     // Undo support
     const pushUndo = useUndoStore((s) => s.pushUndo);
+    const { addNotification } = useNotificationStore();
 
     // Data
     const [notes, setNotes] = useState<Note[]>([]);
@@ -105,7 +109,7 @@ export const QuickNotes: React.FC = () => {
     const fetchNotes = async () => {
         setIsLoading(true);
         try {
-            const res = await fetch('/api/v1/notes');
+            const res = await apiFetch('/api/v1/notes');
             const data = await res.json();
             if (data.notes) {
                 const enriched = data.notes.map((n: any) => ({
@@ -139,7 +143,7 @@ export const QuickNotes: React.FC = () => {
         setIsEditing(false);
 
         try {
-            await fetch('/api/v1/notes', {
+            await apiFetch('/api/v1/notes', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ...newNote, color: activeThemeId })
@@ -155,14 +159,22 @@ export const QuickNotes: React.FC = () => {
         saveToHistory();
         setNotes(notes.filter(n => n.id !== id));
         if (selectedNote?.id === id) setIsEditing(false);
-        try { await fetch(`/api/v1/notes?id=${id}`, { method: 'DELETE' }); } catch (err) {}
+        let inTrash: number | null = null;
+        try {
+            inTrash = (await trashFile('note', note.title || 'Note sans titre', `Notes/${id}.json`)).id;
+        } catch (err) {
+            setNotes(previousNotes);
+            addNotification("Rien n'a été supprimé", (err as Error).message, 'error');
+            return;
+        }
         pushUndo({
             description: `Note "${note.title || 'Sans titre'}" supprimée`,
             restore: async () => {
                 setNotes(previousNotes);
+                void forget(inTrash);
                 // Re-create on server
                 try {
-                    await fetch('/api/v1/notes', {
+                    await apiFetch('/api/v1/notes', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(note),
@@ -177,7 +189,7 @@ export const QuickNotes: React.FC = () => {
         const updated = { ...note, pinned: !note.pinned };
         setNotes(notes.map(n => n.id === note.id ? updated : n));
         try {
-            await fetch('/api/v1/notes', {
+            await apiFetch('/api/v1/notes', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ...updated, color: updated.theme })
@@ -190,7 +202,7 @@ export const QuickNotes: React.FC = () => {
         if (!formContent) return;
         setIsProcessingAI(true);
         try {
-            const res = await fetch('/api/v1/notes/ai', {
+            const res = await apiFetch('/api/v1/notes/ai', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ text: formContent, action })
@@ -307,7 +319,7 @@ export const QuickNotes: React.FC = () => {
             <div className="flex-1 overflow-y-auto p-6">
                 {isLoading ? (
                     <div className="flex flex-col items-center justify-center py-20 gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#b05070]/15 to-[#4a72c4]/15 dark:from-[#b05070]/25 dark:to-[#4a72c4]/25 flex items-center justify-center animate-pulse">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D42A3C]/15 to-[#9A4A6B]/15 dark:from-[#D42A3C]/25 dark:to-[#9A4A6B]/25 flex items-center justify-center animate-pulse">
                             <StickyNote size={24} className="text-eo-rose" />
                         </div>
                         <p className="text-sm text-slate-400">Chargement des notes...</p>

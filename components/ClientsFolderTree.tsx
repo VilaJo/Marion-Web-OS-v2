@@ -55,13 +55,13 @@ export const ClientsFolderTree: React.FC<ClientsFolderTreeProps> = ({ projects, 
             {/* Desktop: vertical folder list — Linear */}
             <nav
                 aria-label="Dossiers clients"
-                className="hidden md:flex md:flex-col w-full rounded-2xl overflow-hidden fun-sticker fun-sticker-grape dark:border dark:border-[#262626] dark:bg-[#151516] dark:shadow-none"
+                className="hidden md:flex md:flex-col w-full rounded-2xl overflow-hidden fun-sticker fun-sticker-grape dark:border dark:border-[#5F3049] dark:bg-[#371630] dark:shadow-none"
             >
-                <div className="px-3 py-2.5 border-b border-slate-100 dark:border-[#262626] flex items-center justify-between">
-                    <p className="text-[13px] font-bold text-[#C45B86] dark:text-[#8A8A8E]">
+                <div className="px-3 py-2.5 border-b border-slate-100 dark:border-[#5F3049] flex items-center justify-between">
+                    <p className="text-[13px] font-bold text-[#7D4B50] dark:text-[#8F5E5C]">
                         Tes dossiers
                     </p>
-                    <span className="text-[10px] tabular-nums text-slate-400 dark:text-[#8A8A8E]">
+                    <span className="text-[10px] tabular-nums text-slate-400 dark:text-[#8F5E5C]">
                         {countFor('Tous')}
                     </span>
                 </div>
@@ -74,7 +74,7 @@ export const ClientsFolderTree: React.FC<ClientsFolderTreeProps> = ({ projects, 
                         onClick={() => onSelect('Tous')}
                     />
 
-                    <div className="my-1.5 mx-1.5 border-t border-slate-100 dark:border-[#262626]" />
+                    <div className="my-1.5 mx-1.5 border-t border-slate-100 dark:border-[#5F3049]" />
 
                     {FOLDER_ORDER.map((status) => (
                         <FolderNode
@@ -111,15 +111,15 @@ const FolderChip: React.FC<FolderChipProps> = ({ label, count, isSelected, empha
             emphasized ? 'font-bold' : 'font-semibold'
         } ${
             isSelected
-                ? 'bg-[#FF6B9D] text-white border-[3px] border-[#2A1840] shadow-[3px_3px_0_#2A1840] dark:bg-white/[0.08] dark:text-white dark:border-[#3f3f46] dark:shadow-none'
-                : 'bg-[#FFF8F2] dark:bg-[#151516] text-[#2A1840] dark:text-[#8A8A8E] border-[3px] border-[#2A1840] dark:border-[#262626]'
+                ? 'bg-[#E8616A] text-white border-[3px] border-[#4A1520] shadow-[3px_3px_0_#4A1520] dark:bg-white/[0.08] dark:text-white dark:border-[#7A4A62] dark:shadow-none'
+                : 'bg-[#FFF8F2] dark:bg-[#371630] text-[#4A1520] dark:text-[#8F5E5C] border-[3px] border-[#4A1520] dark:border-[#5F3049]'
         }`}
     >
         {dot && (
             <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: dot }} />
         )}
         {label}
-        <span className={`text-[10px] tabular-nums ${isSelected ? 'opacity-70' : 'text-slate-400 dark:text-[#8A8A8E]'}`}>
+        <span className={`text-[10px] tabular-nums ${isSelected ? 'opacity-70' : 'text-slate-400 dark:text-[#8F5E5C]'}`}>
             {count}
         </span>
     </button>
@@ -144,19 +144,19 @@ const FolderNode: React.FC<FolderNodeProps> = ({ label, count, isSelected, empha
             aria-current={isSelected ? 'true' : undefined}
             className={`relative w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition-colors ${
                 isSelected
-                    ? 'bg-[#FFF1E8] text-[#B05070] dark:bg-white/[0.06] dark:text-white'
-                    : 'text-slate-600 dark:text-[#8A8A8E] hover:bg-[#FFF8F3] dark:hover:bg-white/[0.03]'
+                    ? 'bg-[#FFF1E8] text-[#D42A3C] dark:bg-white/[0.06] dark:text-white'
+                    : 'text-slate-600 dark:text-[#8F5E5C] hover:bg-[#FFF8F3] dark:hover:bg-white/[0.03]'
             }`}
         >
             {isSelected && (
-                <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[#B05070] dark:bg-[#4a72c4]" />
+                <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[#D42A3C] dark:bg-[#9A4A6B]" />
             )}
             {dot ? (
                 <span className="w-1.5 h-1.5 rounded-full shrink-0 ml-0.5" style={{ backgroundColor: dot }} />
             ) : (
                 <Icon
                     size={14}
-                    className={isSelected ? 'text-slate-700 dark:text-slate-200 shrink-0' : 'text-slate-400 dark:text-[#8A8A8E] shrink-0'}
+                    className={isSelected ? 'text-slate-700 dark:text-slate-200 shrink-0' : 'text-slate-400 dark:text-[#8F5E5C] shrink-0'}
                 />
             )}
             <span className={`flex-1 truncate text-[13px] ${emphasized || isSelected ? 'font-medium' : 'font-normal'}`}>
@@ -165,8 +165,8 @@ const FolderNode: React.FC<FolderNodeProps> = ({ label, count, isSelected, empha
             <span
                 className={`text-[11px] tabular-nums min-w-[20px] text-right ${
                     isSelected
-                        ? 'text-slate-500 dark:text-[#8A8A8E]'
-                        : 'text-slate-400 dark:text-[#8A8A8E]'
+                        ? 'text-slate-500 dark:text-[#8F5E5C]'
+                        : 'text-slate-400 dark:text-[#8F5E5C]'
                 }`}
             >
                 {count}

@@ -379,9 +379,9 @@ export const EmailClient: React.FC<EmailClientProps> = ({ clientEmail, initialCo
                             <Mail size={40} />
                         </div>
                     </div>
-                    <h3 className="text-2xl font-serif font-bold text-center mb-2 dark:text-white text-slate-800">Email Client</h3>
+                    <h3 className="text-2xl font-serif font-bold text-center mb-2 dark:text-white text-slate-800">Tes e-mails</h3>
                     <p className="text-center text-slate-500 text-sm mb-8 leading-relaxed">
-                        Connectez votre compte pour gérer les emails {clientEmail ? <span>de <strong className="text-slate-800 dark:text-slate-200">{clientEmail}</strong></span> : "récents"}.
+                        Connecte ton compte pour gérer les e-mails {clientEmail ? <span>de <strong className="text-slate-800 dark:text-slate-200">{clientEmail}</strong></span> : "récents"}.
                     </p>
 
                     <form onSubmit={handleLogin} className="space-y-4">
@@ -738,7 +738,7 @@ export const EmailClient: React.FC<EmailClientProps> = ({ clientEmail, initialCo
                         `}
                     >
                         {mail.isUnread && (
-                            <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-blue-500 rounded-l-2xl shadow-[0_0_10px_#3b82f6]"></div>
+                            <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-blue-500 rounded-l-2xl shadow-[0_0_10px_#9A4A6B]"></div>
                         )}
 
                         <div className="flex justify-between items-start mb-2 pl-3">
@@ -746,7 +746,7 @@ export const EmailClient: React.FC<EmailClientProps> = ({ clientEmail, initialCo
                                 {mail.subject}
                             </div>
                             <div className={`text-[10px] whitespace-nowrap px-2 py-1 rounded-md ${mail.isUnread ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200 font-bold' : 'bg-slate-50 dark:bg-slate-700 text-slate-400 font-medium'}`}>
-                                {new Date(mail.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                                {new Date(mail.date).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' })}
                             </div>
                         </div>
 

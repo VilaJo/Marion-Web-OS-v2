@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { Folder, FileText, ArrowLeft, Loader2, File, Image as ImageIcon, Film, Music, Code, ExternalLink, Download, MoreVertical, Trash2, Edit2, Move } from 'lucide-react';
 import { FinderItem } from '../types';
@@ -62,7 +63,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ items, currentPath, 
 
     const handleOpenInFinder = async () => {
         try {
-            await fetch('/api/v1/files/open', {
+            await apiFetch('/api/v1/files/open', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ path: currentPath })

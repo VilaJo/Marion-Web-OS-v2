@@ -853,7 +853,7 @@ export const MeetingMode: React.FC<MeetingModeProps> = ({ clientName, clientProf
                             </div>
                         </section>
 
-                        <aside className="xl:col-span-4 bg-[#f8fafc] dark:bg-slate-950 p-5 overflow-y-auto space-y-4">
+                        <aside className="xl:col-span-4 bg-[#FFF9F1] dark:bg-slate-950 p-5 overflow-y-auto space-y-4">
                             {/* 1. Coaching — priority in live */}
                             <CoachingCard cues={liveCues} loading={isCoaching} silenceDetected={silenceDetected} />
 
@@ -952,7 +952,7 @@ export const MeetingMode: React.FC<MeetingModeProps> = ({ clientName, clientProf
                                             const r = 30;
                                             const halfCirc = Math.PI * r;
                                             const offset = halfCirc - (s / 10) * halfCirc;
-                                            const color = s >= 7 ? '#34d399' : s >= 4 ? '#fbbf24' : '#f87171';
+                                            const color = s >= 7 ? '#5FA866' : s >= 4 ? '#fbbf24' : '#f87171';
                                             return (
                                                 <div className="mt-3 flex items-center gap-3">
                                                     <div className="flex flex-col items-center">
@@ -1041,7 +1041,7 @@ export const MeetingMode: React.FC<MeetingModeProps> = ({ clientName, clientProf
                             </div>
                         </section>
 
-                        <aside className="xl:col-span-4 bg-[#f8fafc] dark:bg-slate-950 flex flex-col min-h-0">
+                        <aside className="xl:col-span-4 bg-[#FFF9F1] dark:bg-slate-950 flex flex-col min-h-0">
                             {/* Tab bar */}
                             <div className="flex border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
                                 {(['actions', 'transcript'] as const).map((tab) => (

@@ -17,7 +17,7 @@
  */
 
 import React, { useEffect, useRef, useCallback, Suspense, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore, useProjectStore, useUIStore, useNotificationStore, useWorkspaceStore } from './stores';
 import { useProjects, queryKeys } from './services/queries';
 import { useQueryClient } from '@tanstack/react-query';
@@ -34,6 +34,9 @@ import { useUpdateChecker } from './hooks/useUpdateChecker';
 import { useEmailNotifications } from './hooks/useEmailNotifications';
 import { usePortalNotifications } from './hooks/usePortalNotifications';
 import { useOAuthMonitor } from './hooks/useOAuthMonitor';
+import { usePerso } from './hooks/usePerso';
+import { useServerStore } from './hooks/useServerStore';
+import { useDailyAlerts } from './hooks/useDailyAlerts';
 
 // Lazy loaded components
 const FocusMode = React.lazy(() => import('./components/FocusMode').then(m => ({ default: m.FocusMode })));
@@ -45,9 +48,10 @@ import { GlobalSearch } from './components/GlobalSearch';
 import { UndoToastContainer } from './components/UndoToast';
 import { EmptyState } from './components/Shared';
 import { SplashScreen } from './components/SplashScreen';
-import { JoyfulBackdrop } from './components/JoyfulBackdrop';
 import { ToastItem } from './components/NotificationSystem';
 import { LoginScreen } from './components/LoginScreen';
+import { Opening } from './components/chausson/Opening';
+import { APP_NAME } from './utils/brand';
 
 import { AlertTriangle, UploadCloud } from 'lucide-react';
 
@@ -66,21 +70,23 @@ const LOADING_MESSAGES = [
 // Main App Layout Component
 // ============================================================================
 
-const App: React.FC = () => {
+const App: React.FC = () => <><AppShell /><Opening /></>;
+
+const AppShell: React.FC = () => {
     // === React Query ===
     const queryClient = useQueryClient();
     const { data: projects = [] } = useProjects();
 
     // === Zustand Stores ===
     const {
-        isAuthenticated, authChecked, isConfigured, isBackendDown, isLoading,
+        isAuthenticated, authChecked, isConfigured, brainLater, postponeBrain, isBackendDown, isLoading,
         checkAuth, setIsConfigured, setIsBackendDown, setIsLoading
     } = useAuthStore();
 
     const { events } = useProjectStore();
 
     const {
-        theme, accentColor,
+        theme,
         showTour, setShowTour,
         isFocusMode, setIsFocusMode,
         isDraggingOver, setIsDraggingOver,
@@ -94,9 +100,13 @@ const App: React.FC = () => {
     const { toasts, removeToast, addNotification, flushDeferredToasts } = useNotificationStore();
     const focusSessionState = useFocusStore(s => s.state);
     const appNavigate = useNavigate();
+    const isHome = useLocation().pathname === '/';
 
     // === Workspace / Branding ===
     const { loadWorkspace } = useWorkspaceStore();
+
+    const perso = usePerso();
+    const storeReady = useServerStore(isAuthenticated);
 
     // === Local State ===
     const [loadingText, setLoadingText] = useState(LOADING_MESSAGES[0]);
@@ -133,6 +143,9 @@ const App: React.FC = () => {
     // === OAuth Monitor (auto-detect disconnection, notify) ===
     useOAuthMonitor();
 
+    // === Rappels du jour (rendez-vous, retards, maintenances) ===
+    useDailyAlerts(projects);
+
     // ========================================================================
     // Auth Check & Workspace Loading
     // ========================================================================
@@ -144,8 +157,9 @@ const App: React.FC = () => {
 
     const handleAuthenticated = async (token: string) => {
         sessionStorage.setItem('marion_token', token);
-        useAuthStore.getState().checkAuth();
+        setIsConfigured(null);
         setIsLoading(true);
+        useAuthStore.getState().checkAuth();
         setLoadingText("Connexion réussie...");
 
         setTimeout(async () => {
@@ -159,7 +173,7 @@ const App: React.FC = () => {
                 if (effectivelyConfigured) {
                     loadWorkspace();
                     await queryClient.refetchQueries({ queryKey: queryKeys.projects });
-                    setTimeout(() => setIsLoading(false), 2000);
+                    setTimeout(() => setIsLoading(false), 300);
                 } else {
                     setIsLoading(false);
                 }
@@ -174,13 +188,14 @@ const App: React.FC = () => {
     // ========================================================================
     useEffect(() => {
         if (!isLoading && !isTransitioning) return;
-        let i = 0;
+        const loadingWords = perso.loading.length ? perso.loading : LOADING_MESSAGES;
+        let i = -1;
         const interval = setInterval(() => {
-            i = (i + 1) % LOADING_MESSAGES.length;
-            setLoadingText(LOADING_MESSAGES[i]);
+            i = (i + 1) % loadingWords.length;
+            setLoadingText(loadingWords[i]);
         }, 1500);
         return () => clearInterval(interval);
-    }, [isLoading, isTransitioning]);
+    }, [isLoading, isTransitioning, perso.loading]);
 
     useEffect(() => {
         if (focusSessionState !== 'running') {
@@ -196,16 +211,6 @@ const App: React.FC = () => {
             const res = await apiFetch(getAiStatusUrl());
             const data = await res.json();
             const preferredMode = localStorage.getItem('marion_ai_mode');
-            const provider =
-                preferredMode === 'local' || preferredMode === 'hybrid' || preferredMode === 'cloud'
-                    ? preferredMode
-                    : data?.provider;
-            const modeLabel =
-                provider === 'local'
-                    ? 'Local (Ollama)'
-                    : provider === 'hybrid'
-                        ? 'Hybride (Local -> Cloud)'
-                        : 'Cloud (Gemini)';
 
             // Marion is "set up" as long as ANY engine works (cloud OR local).
             // Only show the Onboarding screen on truly first-time setup — i.e.
@@ -225,7 +230,7 @@ const App: React.FC = () => {
                 try { localStorage.setItem('marion_ai_mode', 'cloud'); } catch {}
                 addNotification(
                     'Mode Cloud activé',
-                    "Ollama n'est pas accessible — Marion bascule sur Gemini.",
+                    "Ollama n'est pas accessible — Franck passe en ligne.",
                     'ai'
                 );
             }
@@ -235,16 +240,13 @@ const App: React.FC = () => {
                 if (isLoading) {
                     setTimeout(() => {
                         setIsLoading(false);
-                        setTimeout(() => {
-                            addNotification('Franck est en ligne', `Mode IA actif: ${modeLabel}.`, 'ai');
-                        }, 800);
-                    }, 2500);
+                    }, 300);
                 }
             } else {
                 setIsLoading(false);
             }
         } catch {
-            setIsConfigured(false);
+            setIsConfigured(null); // on ne sait pas : surtout ne pas redemander la clé
             setIsBackendDown(true);
             setIsLoading(false);
         }
@@ -267,27 +269,9 @@ const App: React.FC = () => {
     }, [theme]);
 
     useEffect(() => {
-        // Professionnel studio: accent CTA rose. Legacy orange → rose.
-        const brand = (!accentColor || accentColor === 'orange' || accentColor === '#FF7E5F')
-            ? '#b05070'
-            : accentColor;
-        document.documentElement.style.setProperty('--brand-color', brand);
-        const meta = document.querySelector('meta[name="theme-color"]');
-        if (theme === 'light') {
-            document.body.style.backgroundImage = '';
-            document.body.style.backgroundColor = '';
-            meta?.setAttribute('content', '#FFD0E6');
-        } else if (theme === 'dark') {
-            // Nuit — fond encre (inchangé)
-            document.body.style.backgroundImage = '';
-            document.body.style.backgroundColor = '#0d1329';
-            meta?.setAttribute('content', '#0d1329');
-        } else {
-            document.body.style.backgroundImage = '';
-            document.body.style.backgroundColor = '';
-            meta?.setAttribute('content', '#fdf4ff');
-        }
-    }, [accentColor, theme]);
+        const bar = getComputedStyle(document.documentElement).getPropertyValue('--hero').trim();
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bar);
+    }, [theme]);
 
     // ========================================================================
     // Global Effects
@@ -358,19 +342,19 @@ const App: React.FC = () => {
         return (
             <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement..." />}>
                 <>
-                    {theme === 'light' && <JoyfulBackdrop />}
+                    
                     <LoginScreen onAuthenticated={handleAuthenticated} />
                 </>
             </Suspense>
         );
     }
 
-    if (isConfigured === false) {
+    if (isConfigured === false && !isBackendDown && !brainLater) {
         return (
             <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement de l'interface..." />}>
                 <>
-                    {theme === 'light' && <JoyfulBackdrop />}
-                    <Onboarding onSetupComplete={() => setIsConfigured(true)} />
+                    
+                    <Onboarding onSetupComplete={() => setIsConfigured(true)} onLater={postponeBrain} />
                 </>
             </Suspense>
         );
@@ -389,7 +373,7 @@ const App: React.FC = () => {
                     />
                     <div className="max-w-md -mt-4 mb-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 p-5 text-sm text-slate-600 dark:text-slate-300 text-left space-y-2">
                         <p className="font-bold text-slate-700 dark:text-slate-200">Quoi faire ?</p>
-                        <p>1. Double-clique sur <strong>Eonora Tech OS</strong> sur ton Bureau (ou <strong>LANCER_MARION.command</strong>) et attends 1–2 minutes.</p>
+                        <p>1. Double-clique sur <strong>{APP_NAME}</strong> sur ton Bureau (ou <strong>LANCER_MARION.command</strong>) et attends 1–2 minutes.</p>
                         <p>2. Reviens ici et clique sur « Réessayer la connexion ».</p>
                         <p>3. Toujours bloqué ? Lance <strong>REPARER_INTERFACE.command</strong>, puis <strong>Cmd + Shift + R</strong> dans le navigateur.</p>
                         <p className="text-slate-400 dark:text-slate-500 text-xs pt-1">Si rien n'y fait, envoie à Johan le fichier <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[11px]">.marion.log</code> à la racine du projet.</p>
@@ -399,20 +383,22 @@ const App: React.FC = () => {
         );
     }
 
+    if (!storeReady) return <SplashScreen visible={true} loadingText={loadingText} />;
+
     // ========================================================================
     // Main Render
     // ========================================================================
     return (
         <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement des modules..." />}>
         <div
-            className={`min-h-screen p-4 md:p-8 transition-colors duration-500 animate-in fade-in duration-1000 ${isDraggingOver ? 'ring-4 ring-emerald-500 ring-inset' : ''}`}
+            className={`min-h-screen ${isDraggingOver ? 'ring-4 ring-emerald-500 ring-inset' : ''}`}
             onDragEnter={handleDragEnter}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
         >
             <TourGuide isOpen={showTour} onClose={() => setShowTour(false)} onComplete={handleTourComplete} />
-            {theme === 'light' && <JoyfulBackdrop />}
+            
 
             {isFocusMode && (
                 <FocusMode
@@ -441,7 +427,7 @@ const App: React.FC = () => {
 
             {/* Toast Container */}
             <div 
-                className="fixed top-20 md:top-24 right-2 md:right-8 left-2 md:left-auto z-[60] flex flex-col gap-3 w-auto md:w-full md:max-w-sm pointer-events-none"
+                className="fixed bottom-24 right-2 md:right-6 left-2 md:left-auto z-[60] flex flex-col gap-3 w-auto md:w-full md:max-w-sm pointer-events-none"
                 aria-live="polite"
                 aria-atomic="true"
             >
@@ -456,16 +442,16 @@ const App: React.FC = () => {
             />
 
             {/* Main Content - Route Outlet */}
-            <main className="max-w-[1400px] mx-auto px-3 md:px-6 pb-20 relative z-10">
-                <MonthlyMaintenanceBanner projects={projects} />
+            <main className="chausson-main">
+                {!isHome && <MonthlyMaintenanceBanner projects={projects} />}
                 <Outlet />
             </main>
 
             {/* Footer */}
-            <footer className="max-w-7xl mx-auto mt-20 text-center text-xs text-slate-400 font-serif flex items-center justify-center gap-1 opacity-50 hover:opacity-100 transition-opacity pb-8 relative z-10">
-                <span>Designer avec</span>
+            <footer className="max-w-7xl mx-auto mt-10 text-center text-sm text-slate-500 flex items-center justify-center gap-1 pb-28">
+                <span>Fait avec</span>
                 <span className="text-red-400">♥</span>
-                <span>par JV Automation - Copyright 2026 - v2.6.0</span>
+                <span>par JV Automation</span>
             </footer>
 
             {/* Global Overlays */}

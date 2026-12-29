@@ -357,7 +357,7 @@ export const LogoLab: React.FC<LogoLabProps> = ({ clientName, initialData, onSav
     const selectedElement = elements.find(el => el.id === selectedId);
 
     return (
-        <div className="fixed inset-0 z-[500] bg-[#0F172A] flex flex-col font-sans">
+        <div className="fixed inset-0 z-[500] bg-[#4A1520] flex flex-col font-sans">
             
             {/* TOOLBAR */}
             <div className="h-16 bg-slate-800 border-b border-slate-700 flex items-center justify-between px-4 shrink-0 shadow-lg relative z-20">
@@ -429,7 +429,7 @@ export const LogoLab: React.FC<LogoLabProps> = ({ clientName, initialData, onSav
                 )}
 
                 {/* CANVAS */}
-                <div className="flex-1 bg-[#1e293b] relative flex items-center justify-center overflow-hidden">
+                <div className="flex-1 bg-[#572833] relative flex items-center justify-center overflow-hidden">
                     <div className="absolute inset-0 opacity-10 bg-[linear-gradient(to_right,#334155_1px,transparent_1px),linear-gradient(to_bottom,#334155_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none"></div>
                     
                     {mode === 'design' ? (
@@ -490,7 +490,7 @@ export const LogoLab: React.FC<LogoLabProps> = ({ clientName, initialData, onSav
                                                     y={-(el.type === 'line' ? 10 : el.height/2) - 10} 
                                                     width={el.width + 20} 
                                                     height={(el.type === 'line' ? 20 : el.height) + 20} 
-                                                    fill="none" stroke="#3B82F6" strokeWidth="2"
+                                                    fill="none" stroke="#9A4A6B" strokeWidth="2"
                                                     strokeDasharray="5"
                                                     pointerEvents="none"
                                                 />
@@ -505,15 +505,15 @@ export const LogoLab: React.FC<LogoLabProps> = ({ clientName, initialData, onSav
                                         <g transform={`translate(${el.x}, ${el.y}) rotate(${el.rotation})`}>
                                             <rect 
                                                 x={el.width/2} y={(el.type === 'line' ? 0 : el.height/2)} width={12} height={12} 
-                                                fill="white" stroke="#3B82F6" strokeWidth="2"
+                                                fill="white" stroke="#9A4A6B" strokeWidth="2"
                                                 transform="translate(-6, -6)"
                                                 style={{ cursor: 'nwse-resize', pointerEvents: 'all' }}
                                                 onMouseDown={(e) => handleMouseDown(e, selectedId, 'resizing', 'se')}
                                             />
-                                            <line x1={0} y1={-(el.type === 'line' ? 10 : el.height/2) - 10} x2={0} y2={-(el.type === 'line' ? 10 : el.height/2) - 30} stroke="#3B82F6" />
+                                            <line x1={0} y1={-(el.type === 'line' ? 10 : el.height/2) - 10} x2={0} y2={-(el.type === 'line' ? 10 : el.height/2) - 30} stroke="#9A4A6B" />
                                             <circle 
                                                 cx={0} cy={-(el.type === 'line' ? 10 : el.height/2) - 30} r={6} 
-                                                fill="white" stroke="#3B82F6" strokeWidth="2"
+                                                fill="white" stroke="#9A4A6B" strokeWidth="2"
                                                 style={{ cursor: 'grab', pointerEvents: 'all' }}
                                                 onMouseDown={(e) => handleMouseDown(e, selectedId, 'rotating')}
                                             />
