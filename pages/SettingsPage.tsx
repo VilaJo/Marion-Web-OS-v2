@@ -19,7 +19,6 @@ export const SettingsPage: React.FC = () => {
     const {
         theme, setTheme,
         currency, setCurrency,
-        accentColor, setAccentColor,
         agencyName, setAgencyName,
         agencyWebsite, setAgencyWebsite,
         tjh, setTjh,
@@ -41,8 +40,6 @@ export const SettingsPage: React.FC = () => {
                 onThemeChange={setTheme}
                 currency={currency}
                 onCurrencyChange={setCurrency}
-                accentColor={accentColor}
-                onAccentColorChange={setAccentColor}
                 agencyName={agencyName}
                 setAgencyName={setAgencyName}
                 agencyWebsite={agencyWebsite}

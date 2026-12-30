@@ -82,6 +82,50 @@ class TestProtectedEndpoints:
         assert resp.status_code == 200
 
 
+class TestPublicTunnelIsolation:
+    """The Cloudflare tunnel forwards the whole server from 127.0.0.1."""
+
+    TUNNEL_REQUESTS = [
+        {'headers': {'Host': 'demo.trycloudflare.test'}},
+        {'headers': {'Cf-Connecting-Ip': '203.0.113.9'}},
+        {'headers': {'X-Forwarded-For': '203.0.113.9'}},
+    ]
+
+    @pytest.mark.parametrize('kwargs', TUNNEL_REQUESTS)
+    def test_reset_and_admin_api_refused(self, client, auth_token, kwargs):
+        import api.auth_bp as auth_mod
+        reset = client.post('/api/v1/auth/reset', json={'confirm': 'RESET'}, **kwargs)
+        assert reset.status_code == 403
+        assert auth_mod.AUTH_FILE.exists()
+        for path in ('projects/scan', 'auth/check', 'oauth/google/status', 'portal/tunnel-status',
+                     'portal/deliverables/x', 'ai/check-status'):
+            assert client.get(f'/api/v1/{path}', **kwargs).status_code == 403, path
+
+    @pytest.mark.parametrize('kwargs', TUNNEL_REQUESTS)
+    def test_client_portal_still_reachable(self, client, kwargs):
+        resp = client.get('/api/v1/portal/unknown-share-token/check', **kwargs)
+        assert resp.status_code == 404
+        assert resp.get_json() == {'exists': False}
+        assert client.get('/portal/unknown-share-token', **kwargs).status_code == 200
+
+    def test_file_extension_does_not_skip_auth(self, client, auth_token, monkeypatch):
+        import franck_server
+        import api.auth_bp as auth_mod
+        monkeypatch.setattr(franck_server, 'AUTH_FILE', auth_mod.AUTH_FILE)
+        assert client.get('/api/v1/portal/updates/x.png').status_code == 401
+
+    def test_local_reset_sets_password_file_aside(self, client, auth_token):
+        import api.auth_bp as auth_mod
+        path = auth_mod.AUTH_FILE
+        salt_before = path.read_text()
+        assert client.post('/api/v1/auth/reset', json={'confirm': 'RESET'}).status_code == 200
+        assert not path.exists()
+        kept = list(path.parent.glob('.marion_auth.previous-*.json'))
+        assert salt_before in [k.read_text() for k in kept]
+        for k in kept:
+            k.unlink()
+
+
 class TestV1Health:
     """Tests for /api/v1/health (public endpoint)"""
 

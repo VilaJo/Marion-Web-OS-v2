@@ -2,6 +2,88 @@
 
 Toutes les modifications notables de **Marion CRM / Eonora Tech OS** seront documentées dans ce fichier.
 
+## [2.18.0] - 2026-12-30
+
+### Ajouté
+- Accueil : le calendrier s'ouvre en premier, par jour, semaine ou mois, avec les couleurs de Marion, ses tâches et ses factures. On ajoute, modifie, déplace et supprime sur place
+- Accueil : heure et météo ; le reste du tableau de bord suit juste en dessous
+
+### Corrigé
+- Les rendez-vous Google et Infomaniak apparaissent sur l'accueil, et il n'en manque plus au-delà de 100
+- Modifier un rendez-vous n'efface plus son lieu, ses invités ni son lien Meet dans Google
+- Un rendez-vous créé dans l'app puis changé dans Google montre la nouvelle heure ; changé dans l'agenda complet, il part aussi vers Google
+- Le message « Mise à jour disponible » ne s'affiche que pour une version vraiment plus récente
+- Installation : une ancienne version ne peut plus remplacer une plus récente, l'app ouverte se ferme avant la mise à jour et le disque d'installation est éjecté
+- Facture : la police d'origine est de retour (Raleway, titres en Montserrat), à l'écran et dans le PDF
+- Facture : le PDF est de nouveau blanc et identique à la feuille à l'écran, avec la partie QR en bas de page
+
+## [2.17.0] - 2026-12-28
+
+### Ajouté
+- Première connexion : choisir le cerveau de Franck (Claude, ChatGPT ou Gemini) et coller sa clé, vérifiée avant d'être enregistrée. Possible aussi plus tard
+- Chat, actions, coach, Gazette, recettes et préparation de la nuit utilisent le cerveau choisi. On en change dans Paramètres → IA ou dans le menu de Franck
+
+### Corrigé
+- Quand le serveur est éteint, l'app ne redemande plus la clé
+
+### Inchangé
+- Une clé Gemini déjà enregistrée continue de servir, sans rien refaire
+- Avec Claude ou ChatGPT, la création d'images demande une clé Gemini en plus ; avec Claude, les messages vocaux aussi
+
+## [2.16.0] - 2026-12-28
+
+### Ajouté
+- L'app s'appelle « La chochonade » : nouveau logo, nouvelles icônes, nouveau nom sur le Mac
+- Ouverture animée, une fois par session, que l'on peut passer ou revoir (menu « Plus »)
+- Accueil : le duo fait des numéros tout seul, des chaussons traversent la nappe, les tâches cuisent vraiment, un capitaine sur le bateau
+
+### Inchangé
+- Le portail, les factures et les e-mails des clients gardent le nom Eonora Tech
+- Le dossier de données et les réglages ne bougent pas
+
+## [2.15.0] - 2026-12-28
+
+### Ajouté
+- Garde-manger : gazette quotidienne illustrée, trouvailles (lien, image, favori du navigateur), recette de Franck. Remplace la Veille Marché
+- « Franck prépare la nuit » : réponses, relances, factures de maintenance et rendez-vous à valider, avec dix secondes pour annuler un envoi
+- Corbeille : dossiers, fichiers, dépenses, notes, brouillons, tâches et rendez-vous se restaurent
+- « La cuisine » : service local en TypeScript (dossier `cuisine/`), macOS 13 ou plus récent
+
+### Modifié
+- To-do, agenda et factures sans dossier sont enregistrés sur le Mac, et plus seulement dans le navigateur
+- Modèles Gemini remplacés par ceux recommandés par Google
+
+### Corrigé
+- Notes rapides, suivi du temps, tri de fichiers, palette et relance par IA étaient refusés par le serveur
+- Supprimer le dernier rendez-vous est bien enregistré ; la to-do change de jour à minuit, heure locale
+
+## [2.14.0] - 2026-12-27
+
+### Ajouté
+- Nouveau design chaleureux, trois ambiances de couleurs, mode Soir et mode calme
+- Accueil « Ma journée » : tâches, factures à encaisser, Franck et agenda au même endroit
+- Menu avec des mots : Facturation et Franck visibles sur tous les écrans
+- Franck ouvre les écrans, note des tâches perso et demande un accord avant d'agir
+
+### Corrigé
+- Franck : tâches perso perdues, numéros de facture officiels, clients aux noms proches
+- Échéances décalées d'un jour, numéro de semaine de l'agenda, dates et statuts en français
+
+### Inchangé
+- Le portail client et les PDF de facture gardent leur aspect
+
+## [2.13.27] - 2026-12-27
+
+### Ajouté
+- Application macOS autonome (.dmg) : Python inclus, puces Apple et Intel, reprise des données et réglages existants, sauvegarde avant la première ouverture
+- Nouveau client : ajouter, renommer ou retirer les tâches de départ
+- QR-facture : nouvel essai automatique et messages clairs
+
+### Corrigé
+- Les liens et identifiants d'un client ne sont plus perdus à l'enregistrement
+- Les factures envoyées comptent partout dans les montants à encaisser
+- Le lien public ne donne accès qu'au portail client
+
 ## [2.13.26] - 2026-08-17
 ### Clair moins corporate
 - Typo Fredoka, bandeau arc-en-ciel, cartes « sticker » (bordure encre + ombre décalée colorée)

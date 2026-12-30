@@ -87,6 +87,19 @@ def _format_number(fmt: str, year: int, seq: int, padding: int) -> str:
     )
 
 
+def allocate_invoice_number(year: int | None = None) -> str:
+    """Réserve le prochain numéro officiel (même compteur que l'éditeur de factures)."""
+    year = year or datetime.now().year
+    data = _load_counters()
+    entry = data.get(str(year))
+    seq = int((entry if isinstance(entry, dict) else {}).get("next") or 1)
+    data[str(year)] = {"next": seq + 1}
+    _save_counters_atomic(data)
+    return _format_number(
+        str(data.get("format") or DEFAULT_FORMAT), year, seq, int(data.get("padding") or DEFAULT_PADDING)
+    )
+
+
 @invoices_bp.route('/invoices/next-number', methods=['POST'])
 def invoice_next_number():
     """
@@ -259,7 +272,7 @@ def scan_expense():
                     file_bytes=file_content,
                     prompt=prompt,
                     prefs=ai_prefs,
-                    cloud_model="gemini-2.5-pro",
+                    cloud_model="gemini-3.8-flash",
                     mime_type=mime_type,
                     response_mime_type="application/json",
                 )
@@ -270,7 +283,7 @@ def scan_expense():
                         gemini_client=client,
                         prompt=f"{prompt}\n\nOCR text candidate:\n{raw[:4000]}",
                         prefs=ai_prefs,
-                        cloud_model="gemini-2.5-pro",
+                        cloud_model="gemini-3.8-flash",
                         task="reasoning",
                     )
                 expense_data.update(extracted)

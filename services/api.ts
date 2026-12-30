@@ -17,12 +17,36 @@ const getAuthToken = (): string | null => {
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'DELETE', 'PATCH']);
 
 /**
+ * POSTs that are not durable data mutations — they must hit the live server
+ * and return a payload immediately (e.g. Swiss QR image). Queueing them when
+ * Safari falsely reports navigator.onLine === false silently breaks the UI
+ * (synthetic {success:true} without image, and no InvoiceBuilder retry).
+ */
+const NEVER_OFFLINE_QUEUE = [
+    '/api/v1/generate-qr',
+];
+
+export type ApiFetchOptions = RequestInit & {
+    /** Override: false = never enqueue when offline (always attempt fetch). */
+    offlineQueue?: boolean;
+};
+
+function shouldOfflineQueue(url: string, method: string, explicit?: boolean): boolean {
+    if (explicit === false) return false;
+    if (explicit === true) return MUTATION_METHODS.has(method);
+    if (!MUTATION_METHODS.has(method)) return false;
+    const path = url.split('?')[0];
+    return !NEVER_OFFLINE_QUEUE.some((blocked) => path.endsWith(blocked) || path.includes(blocked));
+}
+
+/**
  * Authenticated fetch wrapper
  * Automatically adds X-Marion-Token header if available.
  * When offline and the request is a mutation, queues it for later replay.
  */
-export const apiFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
-    const headers = new Headers(options.headers);
+export const apiFetch = async (url: string, options: ApiFetchOptions = {}): Promise<Response> => {
+    const { offlineQueue: offlineQueueOpt, ...fetchInit } = options;
+    const headers = new Headers(fetchInit.headers);
     
     // Add auth token if available
     const token = getAuthToken();
@@ -31,21 +55,22 @@ export const apiFetch = async (url: string, options: RequestInit = {}): Promise<
     }
     
     // Ensure Content-Type for JSON requests
-    if (options.body && typeof options.body === 'string' && !headers.has('Content-Type')) {
+    if (fetchInit.body && typeof fetchInit.body === 'string' && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
     }
 
-    const method = (options.method || 'GET').toUpperCase();
-    const isMutation = MUTATION_METHODS.has(method);
+    const method = (fetchInit.method || 'GET').toUpperCase();
+    // Un fichier joint ne peut pas être mis en attente : la copie serait vide.
+    const canQueue = shouldOfflineQueue(url, method, offlineQueueOpt) && (!fetchInit.body || typeof fetchInit.body === 'string');
 
-    // If offline and this is a mutation, queue it
-    if (isMutation && typeof navigator !== 'undefined' && !navigator.onLine) {
+    // If offline and this is a queueable mutation, queue it
+    if (canQueue && typeof navigator !== 'undefined' && !navigator.onLine) {
         try {
             const { useOfflineStore } = await import('../stores/useOfflineStore');
             useOfflineStore.getState().enqueue({
                 url,
                 method,
-                body: typeof options.body === 'string' ? options.body : '',
+                body: typeof fetchInit.body === 'string' ? fetchInit.body : '',
                 description: `${method} ${url.split('/').pop() || url}`,
             });
         } catch { /* store import failed — fall through to try fetch anyway */ }
@@ -59,7 +84,7 @@ export const apiFetch = async (url: string, options: RequestInit = {}): Promise<
 
     try {
         const response = await fetch(url, {
-            ...options,
+            ...fetchInit,
             headers
         });
         
@@ -74,14 +99,14 @@ export const apiFetch = async (url: string, options: RequestInit = {}): Promise<
         
         return response;
     } catch (err) {
-        // Network error on a mutation → queue it
-        if (isMutation && err instanceof TypeError) {
+        // Network error on a queueable mutation → queue it
+        if (canQueue && err instanceof TypeError) {
             try {
                 const { useOfflineStore } = await import('../stores/useOfflineStore');
                 useOfflineStore.getState().enqueue({
                     url,
                     method,
-                    body: typeof options.body === 'string' ? options.body : '',
+                    body: typeof fetchInit.body === 'string' ? fetchInit.body : '',
                     description: `${method} ${url.split('/').pop() || url}`,
                 });
                 useOfflineStore.getState().setOnline(false);

@@ -1,11 +1,11 @@
 // Eonora Tech OS - Service Worker
-const CACHE_NAME = 'eonora-tech-os-v15';
+const CACHE_NAME = 'eonora-tech-os-v16';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_RESOURCES = [
   '/offline.html',
   '/manifest.json',
-  '/logo-eonora-mark.png',
+  '/logo-chochonade.png',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',
 ];
@@ -42,7 +42,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   // Hashed build output + logos: network only — never serve stale JS/CSS/logo from cache
-  const isLogoAsset = /logo-eonora|logo-marion/.test(url.pathname);
+  const isLogoAsset = /logo-/.test(url.pathname);
   if (isHashedAsset(url.pathname) || isLogoAsset || request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(() => {
@@ -73,7 +73,7 @@ self.addEventListener('push', (event) => {
   if (!event.data) return;
   const data = event.data.json();
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Eonora Tech OS', {
+    self.registration.showNotification(data.title || 'La chochonade', {
       body: data.body || 'Nouvelle notification',
       icon: '/icons/icon-192x192.png',
       badge: '/icons/icon-72x72.png',

@@ -8,25 +8,28 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useUIStore, useNotificationStore, useAuthStore } from '../stores';
-import { Tooltip } from './Shared';
 import { NotificationCenterPanel } from './NotificationSystem';
 import { Project } from '../types';
 import { useOfflineStore } from '../stores/useOfflineStore';
 import { useEmailStatus, useEmailUnseen } from '../services/queries';
 import { apiFetch } from '../services/api';
-import { activateCloudAiMode } from '../services/geminiService';
+import { BrainPicker } from './chausson/BrainPicker';
 
 import {
     LayoutGrid, Bell, Settings,
     HelpCircle, Sparkles, MessageCircle, Wand2, Tent,
-    StickyNote, Target, Mail, Menu, Search,
+    StickyNote, Target, Menu, Search,
     Key, RefreshCw, CheckCircle, AlertTriangle, Loader2, X, Telescope,
-    Code2, Newspaper, Sunrise,
-    Hammer, ChevronDown, BookOpen, Palette, Shield,
-    Calendar, Wallet, ListTodo,
+    Code2, Trash2,
+    Hammer, ChevronDown, BookOpen, Palette, Shield, ListTodo,
 } from 'lucide-react';
 import { MobileDrawer } from './MobileDrawer';
 import { ThemeToggle } from './ThemeToggle';
+import { rain } from './chausson/art';
+import { Mark, Wordmark } from './chausson/Logo';
+import { APP_NAME } from '../utils/brand';
+import { askFranck } from '../utils/askFranck';
+import franckAvatar from '../assets/franck-avatar.png';
 
 interface AppHeaderProps {
     isConfigured: boolean | null;
@@ -43,14 +46,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
     const isSyncing = useOfflineStore((s) => s.isSyncing);
 
     const {
-        showChat, setShowChat,
+        setShowChat,
         showNotifCenter, setShowNotifCenter,
         setShowMediaWorkshop, setShowNotes, setShowFileDispatcher,
         setShowGuide, setShowGoalsKPIs,
         setShowMondayBriefing, setShowGlobalSearch,
         setIsFocusMode,
-        setDroppedFiles, setShowImporter,
-        isMobileMenuOpen, setIsMobileMenuOpen,
+        setDroppedFiles,
+        setIsMobileMenuOpen,
         setAiMode, setAiFallbackEnabled,
         setShowAgendaModal,
         setShowTodoPanel,
@@ -67,12 +70,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
     const emailConnected = emailStatusData?.connected ?? false;
     const { data: unseenData } = useEmailUnseen(emailConnected);
     const unseenCount = unseenData?.count ?? 0;
-    const emailHasIssue = !emailConnected || !!unseenData?.error;
 
     // Franck connection menu
     const [showFranckMenu, setShowFranckMenu] = useState(false);
-    const [apiKeyInput, setApiKeyInput] = useState('');
-    const [franckSetupLoading, setFranckSetupLoading] = useState(false);
     const [franckSetupError, setFranckSetupError] = useState('');
     const [franckSetupSuccess, setFranckSetupSuccess] = useState(false);
     const [franckProvider, setFranckProvider] = useState<'local' | 'cloud' | 'hybrid' | null>(null);
@@ -83,7 +83,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
     const getProviderLabel = (provider?: string | null) => {
         if (provider === 'local') return 'Local (Ollama)';
         if (provider === 'hybrid') return 'Hybride (Local -> Cloud)';
-        return 'Cloud (Gemini)';
+        return 'En ligne';
     };
 
     const applyAiStatus = (data: any) => {
@@ -145,38 +145,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
         };
     }, [showFranckMenu, setIsConfigured]);
 
-    const handleFranckApiKeySubmit = async () => {
-        if (!apiKeyInput.trim()) return;
-        setFranckSetupLoading(true);
-        setFranckSetupError('');
-        setFranckSetupSuccess(false);
-        try {
-            const res = await apiFetch('/api/v1/ai/setup', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ api_key: apiKeyInput.trim() }),
-            });
-            const data = await res.json();
-            if (res.ok && data.success) {
-                activateCloudAiMode();
-                setAiMode('cloud');
-                setAiFallbackEnabled(true);
-                setFranckProvider('cloud');
-                setFranckSetupSuccess(true);
-                setIsConfigured(true);
-                setTimeout(() => {
-                    setShowFranckMenu(false);
-                    setApiKeyInput('');
-                    setFranckSetupSuccess(false);
-                }, 1500);
-            } else {
-                setFranckSetupError(data.error || 'Clé API invalide');
-            }
-        } catch {
-            setFranckSetupError('Impossible de joindre le serveur');
-        } finally {
-            setFranckSetupLoading(false);
-        }
+    const onBrain = () => {
+        setAiMode('cloud');
+        setAiFallbackEnabled(true);
+        setFranckProvider('cloud');
+        setIsConfigured(true);
+        setTimeout(() => setShowFranckMenu(false), 1500);
     };
 
     const [franckTestLoading, setFranckTestLoading] = useState(false);
@@ -203,7 +177,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
         { path: '/stack-picker', label: 'Stack Picker', icon: Wand2, color: 'text-emerald-500', desc: 'Quelle stack pour ce projet ?', run: () => navigate('/stack-picker') },
         { path: '/skills', label: 'Mes compétences', icon: Target, color: 'text-eo-rose', desc: 'Radar 8 axes + skill du mois', run: () => navigate('/skills') },
         { path: '/audit-wp', label: 'Audit Prospect WP', icon: Shield, color: 'text-rose-500', desc: 'Lighthouse + pitch de vente', run: () => navigate('/audit-wp') },
-        { path: '/market-watch', label: 'Veille Marché', icon: Newspaper, color: 'text-amber-500', desc: 'Actus & tendances du secteur', run: () => navigate('/market-watch') },
         { path: '/prospection', label: 'Prospection', icon: Telescope, color: 'text-eo-blue', desc: 'Trouver de nouveaux clients', run: () => navigate('/prospection') },
         { path: '/prompts', label: 'Bibliothèque de Prompts', icon: Code2, color: 'text-eo-teal', desc: 'Tes prompts Cursor favoris', run: () => navigate('/prompts') },
         { label: 'Atelier Média', icon: Wand2, color: 'text-eo-teal', desc: 'Détourage & export visuels', run: () => setShowMediaWorkshop(true) },
@@ -223,7 +196,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
             },
         },
         { label: 'Notes rapides', icon: StickyNote, color: 'text-amber-500', desc: 'Mémos et brouillons du jour', run: () => setShowNotes(true) },
-        { label: 'To-do du jour', icon: ListTodo, color: 'text-[#7C9A7E]', desc: 'Rappels Client / Finance / Perso', run: () => setShowTodoPanel(true) },
+        { label: 'To-do du jour', icon: ListTodo, color: 'text-[#A05C08]', desc: 'Rappels Client / Finance / Perso', run: () => setShowTodoPanel(true) },
+        { label: 'Connexion de Franck', icon: MessageCircle, color: 'text-emerald-500', desc: 'Clé, mode et test de connexion', run: () => setShowFranckMenu(true) },
+        { path: '/settings', label: 'Paramètres', icon: Settings, color: 'text-slate-500', desc: 'Couleurs, factures, e-mails, sécurité', run: () => navigate('/settings') },
+        { path: '/corbeille', label: 'Corbeille', icon: Trash2, color: 'text-slate-500', desc: 'Retrouver ce qui a été supprimé', run: () => navigate('/corbeille') },
         { label: 'Guide & Aide', icon: HelpCircle, color: 'text-slate-500', desc: "Comment utiliser l'app", run: () => setShowGuide(true) },
     ];
     const isAdvancedActive = ADVANCED_ITEMS.some(it => it.path && isActiveRoute(it.path));
@@ -256,234 +232,111 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
 
     const franckIsDown = isBackendDown || isConfigured === false;
 
-    // Scroll: text "Eonora Tech OS Assistant Intelligent" disappears behind logo
-    const [scrollY, setScrollY] = useState(0);
-    useEffect(() => {
-        const onScroll = () => setScrollY(window.scrollY);
-        window.addEventListener('scroll', onScroll, { passive: true });
-        return () => window.removeEventListener('scroll', onScroll);
-    }, []);
-    const scrollProgress = Math.min(scrollY / 60, 1); // 0→1 over 60px scroll
+    // Menu principal : des mots, pas seulement des icônes.
+    const NAV: { label: string; active?: boolean; badge?: number; run: () => void }[] = [
+        { label: 'Ma journée', active: location.pathname === '/', run: () => navigate('/') },
+        { label: 'Clients', active: isActiveRoute('/clients') || isActiveRoute('/client'), run: () => navigate('/clients') },
+        { label: 'Facturation', active: isActiveRoute('/finances'), run: () => navigate('/finances') },
+        { label: 'Agenda', run: () => setShowAgendaModal(true) },
+        { label: 'Garde-manger', active: isActiveRoute('/garde-manger'), run: () => navigate('/garde-manger') },
+        { label: 'E-mails', active: isActiveRoute('/emails'), badge: unseenCount, run: () => navigate('/emails') },
+    ];
+    const openFranck = () => (franckIsDown ? setShowFranckMenu(!showFranckMenu) : askFranck());
+
+    // Cinq clics sur le logo : pluie de chaussons.
+    const logoClicks = useRef<number[]>([]);
+    const handleLogo = () => {
+        navigate('/');
+        const t = Date.now();
+        logoClicks.current = [...logoClicks.current.filter((c) => t - c < 2500), t];
+        if (logoClicks.current.length === 5) { logoClicks.current = []; rain(); }
+    };
 
     return (
         <>
-        <header className="sticky top-0 z-50 flex justify-between items-center px-2 sm:px-3 md:px-6 py-2 md:py-4 mb-2 md:mb-0 bg-[#FFD0E6]/50 dark:bg-[#0d1329]/90 md:bg-transparent md:dark:bg-transparent backdrop-blur-md md:backdrop-blur-none border-b border-[#F0D8CC] dark:border-[#262626] md:border-0">
-            {/* Logo + text (text slides behind logo on scroll) */}
-            <div onClick={() => navigate('/')} className="group flex items-center cursor-pointer relative overflow-hidden">
-                <div className="relative z-10 flex-shrink-0">
-                    <img 
-                        src="/logo-eonora-mark.png" 
-                        alt="Home" 
-                        className={`w-9 h-9 sm:w-10 sm:h-10 md:w-14 md:h-14 object-contain transition-transform duration-200 group-hover:scale-[1.06]`} 
-                    />
-                </div>
-                <div 
-                    className="hidden sm:flex flex-col ml-2 sm:ml-3 md:ml-5 transition-all duration-300 ease-out"
-                    style={{
-                        opacity: 1 - scrollProgress,
-                        transform: `translateX(${-scrollProgress * 90}px)`,
-                    }}
-                >
-                    <h1 className="font-sans text-base sm:text-lg md:text-[26px] font-extrabold text-slate-800 dark:text-white leading-tight whitespace-nowrap">
-                        Eonora Tech <span className="text-[#B05070] font-extrabold hidden md:inline dark:text-slate-400 dark:font-normal">OS</span>
-                    </h1>
-                    <p className="text-[10px] md:text-xs text-[#C45B86] hidden md:block dark:text-slate-400">Ton studio ✨</p>
-                </div>
-            </div>
-
-            {/* Mobile: compact toolbar */}
-            <div className="flex md:hidden items-center gap-1">
-                {/* Notifications */}
-                <div className="relative">
-                    <button onClick={() => setShowNotifCenter(!showNotifCenter)} className="p-2.5 rounded-full bg-orange-500 hover:bg-orange-600 text-white shadow-md transition-colors relative">
-                        <Bell size={18} />
-                        {notifications.some(n => !n.read) && <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white dark:border-slate-900" />}
-                    </button>
-                    {showNotifCenter && (
-                        <div className="absolute right-0 mt-3 w-80 z-50">
-                            <NotificationCenterPanel notifications={notifications} onMarkRead={markAsRead} onDelete={removeNotification} onClearAll={clearAll} onNavigate={(link) => { navigate(link); setShowNotifCenter(false); }} />
-                        </div>
-                    )}
-                </div>
-                {/* Franck status (mobile) */}
-                <button
-                    onClick={() => setShowFranckMenu(!showFranckMenu)}
-                    className={`px-2 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wide flex items-center gap-1 transition-all cursor-pointer ${
-                        franckIsDown
-                            ? 'bg-red-50 text-red-600 border border-red-200'
-                            : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-                    }`}
-                >
-                    <span className={`w-1.5 h-1.5 rounded-full ${franckIsDown ? 'bg-red-500 animate-pulse' : 'bg-emerald-500'}`} />
+        <header className="chausson-header sticky top-0 z-50">
+            <div className="chausson-wrap flex items-center gap-2 h-[72px]">
+                <button type="button" onClick={handleLogo} className="group flex items-center gap-2 shrink-0" aria-label={`${APP_NAME}, accueil`}>
+                    <Mark className="chausson-gigote hidden sm:block w-12" />
+                    <Wordmark className="text-[20px] sm:text-[25px] lg:hidden xl:inline-block" />
                 </button>
-                {/* Hamburger */}
-                <ThemeToggle compact />
-                <button
-                    onClick={() => setIsMobileMenuOpen(true)}
-                    className="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                    <Menu size={22} className="text-slate-600 dark:text-slate-300" />
-                </button>
-            </div>
 
-            {/* Desktop: full toolbar */}
-            <div className="hidden md:flex items-center gap-0.5 md:gap-2 bg-[#FFF8F2] dark:bg-[#151516]/90 px-2 md:px-3 py-1 md:py-1.5 rounded-full border-[3px] border-[#2A1840] dark:border-[#262626] shadow-[4px_4px_0_#5B8DEF] dark:shadow-none backdrop-blur-md md:-mt-2 transition-all duration-300">
-                {/* PRIMARY — toujours visible, quotidien de Marion (v2.11.0 nav allégée) */}
-                <Tooltip content="Ma journée — priorités et échéances">
-                    <button
-                        type="button"
-                        onClick={() => navigate('/today')}
-                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 transition-colors ${
-                            isActiveRoute('/today')
-                                ? 'bg-[#FF6B9D] text-white border-[3px] border-[#2A1840] shadow-[3px_3px_0_#2A1840] dark:bg-[#7C9A7E]/25 dark:text-[#A7C1A3] dark:border-0 dark:shadow-none dark:ring-1 dark:ring-[#7C9A7E]/40'
-                                : 'bg-[#D5FBF3] text-[#2A1840] border-[3px] border-[#2A1840] shadow-[3px_3px_0_#5EEAD4] dark:bg-slate-800 dark:border-slate-600 dark:text-slate-200 dark:shadow-none hover:bg-[#bff7ec] dark:hover:bg-slate-700'
-                        }`}
-                    >
-                        <Sunrise size={14} className="text-[#7C9A7E]" /> Journée
-                    </button>
-                </Tooltip>
-                <Tooltip content="Agenda">
-                    <button onClick={() => setShowAgendaModal(true)} className="p-2 rounded-full text-slate-500 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors">
-                        <Calendar size={18} className="text-[#4a72c4]" />
-                    </button>
-                </Tooltip>
-                <Tooltip content={emailHasIssue ? 'Emails (non connecté)' : 'Emails'}>
-                    <button
-                        onClick={() => navigate('/emails')}
-                        className={`p-2 rounded-full transition-colors relative ${
-                            isActiveRoute('/emails')
-                                ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 ring-1 ring-blue-300/50'
-                                : 'text-slate-500 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800'
-                        }`}
-                    >
-                        <Mail size={18} className={isActiveRoute('/emails') ? '' : 'text-blue-500'} />
-                        {unseenCount > 0 && (
-                            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold px-1 shadow-sm animate-pulse">
-                                {unseenCount > 99 ? '99+' : unseenCount}
-                            </span>
-                        )}
-                        {unseenCount === 0 && emailHasIssue && (
-                            <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-500 ring-2 ring-white dark:ring-slate-900" />
-                        )}
-                    </button>
-                </Tooltip>
-                <Tooltip content="To-do du jour">
-                    <button onClick={() => setShowTodoPanel(true)} className="p-2 rounded-full text-slate-500 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors">
-                        <ListTodo size={18} className="text-[#7C9A7E]" />
-                    </button>
-                </Tooltip>
-                <Tooltip content="Facturation">
-                    <button
-                        onClick={() => navigate('/finances')}
-                        className={`p-2 rounded-full transition-colors ${
-                            isActiveRoute('/finances')
-                                ? 'bg-[#2aada0]/15 dark:bg-[#2aada0]/25 text-eo-teal dark:text-eo-teal ring-1 ring-[#2aada0]/40'
-                                : 'text-slate-500 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800'
-                        }`}
-                    >
-                        <Wallet size={18} className={isActiveRoute('/finances') ? '' : 'text-eo-teal'} />
-                    </button>
-                </Tooltip>
-                <Tooltip content="Paramètres">
-                    <button onClick={() => navigate('/settings')} className="p-2 rounded-full text-slate-500 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors">
-                        <Settings size={18} />
-                    </button>
-                </Tooltip>
-
-                <Tooltip content="Notes rapides">
-                    <button onClick={() => setShowNotes(true)} className="p-2 rounded-full text-slate-500 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors">
-                        <StickyNote size={18} className="text-amber-500" />
-                    </button>
-                </Tooltip>
-                <Tooltip content="Recherche (⌘K)">
-                    <button onClick={() => setShowGlobalSearch(true)} className="p-2 rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700 transition-colors">
-                        <Search size={18} className="text-slate-500 dark:text-slate-300" />
-                    </button>
-                </Tooltip>
-                <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
-                <ThemeToggle />
-
-                {/* "Avancé" — tous les outils secondaires regroupés en un seul menu (v2.11.0) */}
-                <div ref={advancedMenuRef} className="relative hidden lg:flex">
-                    <Tooltip content="Outils avancés (Atelier, veille, prospection…)">
+                <nav aria-label="Menu principal" className="hidden lg:flex items-center ml-auto">
+                    {NAV.map((item) => (
                         <button
+                            key={item.label}
+                            type="button"
+                            onClick={item.run}
+                            aria-current={item.active ? 'page' : undefined}
+                            className="chausson-nav"
+                        >
+                            {item.label}
+                            {!!item.badge && <span className="ml-1.5 rounded-full bg-[#FFC857] text-[#4A1520] text-[13px] font-extrabold px-2 py-0.5">{item.badge > 99 ? '99+' : item.badge}</span>}
+                        </button>
+                    ))}
+                    <div ref={advancedMenuRef} className="relative">
+                        <button
+                            type="button"
                             onClick={() => setShowAdvancedMenu(v => !v)}
-                            className={`px-3 py-1.5 rounded-full text-[11px] font-semibold uppercase tracking-wide transition-colors flex items-center gap-1.5 ${
-                                isAdvancedActive
-                                    ? 'bg-[#2aada0]/15 dark:bg-[#2aada0]/25 text-eo-teal dark:text-eo-teal ring-1 ring-[#2aada0]/40'
-                                    : 'text-slate-500 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800'
-                            }`}
                             aria-expanded={showAdvancedMenu}
                             aria-haspopup="menu"
+                            aria-current={isAdvancedActive ? 'page' : undefined}
+                            className="chausson-nav"
                         >
-                            <Hammer size={16} className={isAdvancedActive ? '' : 'text-eo-teal'} />
-                            Avancé
-                            <ChevronDown size={12} className={`transition-transform ${showAdvancedMenu ? 'rotate-180' : ''}`} />
+                            Plus <ChevronDown size={16} className={`inline transition-transform ${showAdvancedMenu ? 'rotate-180' : ''}`} />
                         </button>
-                    </Tooltip>
-                    {showAdvancedMenu && (
-                        <div className="absolute top-full right-0 mt-2 w-80 max-h-[70vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 z-50" role="menu">
-                            <div className="p-3 bg-gradient-to-r from-[#2aada0]/10 to-[#4a72c4]/10 dark:from-[#2aada0]/15 dark:to-[#4a72c4]/15 border-b border-slate-200 dark:border-slate-700 sticky top-0">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-eo-teal dark:text-eo-teal">Outils avancés</div>
-                                <div className="text-xs text-slate-500 mt-0.5">Atelier, veille, prospection & co. — usage ponctuel</div>
-                            </div>
-                            <ul className="p-1">
-                                {ADVANCED_ITEMS.map((it) => {
-                                    const Icon = it.icon;
-                                    const active = it.path ? isActiveRoute(it.path) : false;
-                                    return (
-                                        <li key={it.label}>
+                        {showAdvancedMenu && (
+                            <div className="absolute top-full right-0 mt-2 w-[620px] max-h-[calc(100vh-90px)] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-2xl p-3 z-50" role="menu">
+                                <div className="grid grid-cols-2">
+                                    {ADVANCED_ITEMS.map((it) => {
+                                        const Icon = it.icon;
+                                        return (
                                             <button
-                                                onClick={() => { it.run(); setShowAdvancedMenu(false); }}
-                                                className={`w-full text-left flex items-start gap-2.5 p-2.5 rounded-lg transition-colors ${
-                                                    active ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                                                }`}
+                                                key={it.label}
+                                                type="button"
                                                 role="menuitem"
+                                                onClick={() => { it.run(); setShowAdvancedMenu(false); }}
+                                                className={`text-left flex items-start gap-3 px-3 py-2 rounded-2xl ${it.path && isActiveRoute(it.path) ? 'bg-orange-100 dark:bg-slate-800' : 'hover:bg-orange-50 dark:hover:bg-slate-800'}`}
                                             >
-                                                <Icon size={16} className={`mt-0.5 flex-shrink-0 ${it.color}`} />
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="text-sm font-semibold text-slate-800 dark:text-white">{it.label}</div>
-                                                    <div className="text-[11px] text-slate-500">{it.desc}</div>
-                                                </div>
+                                                <Icon size={20} className="mt-0.5 shrink-0 text-brand-orange" />
+                                                <span className="min-w-0">
+                                                    <span className="block font-extrabold">{it.label}</span>
+                                                    <span className="block text-sm text-slate-500 dark:text-slate-300">{it.desc}</span>
+                                                </span>
                                             </button>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        </div>
-                    )}
-                </div>
-                {/* Notifications */}
-                <div className="relative">
-                    <Tooltip content="Notifications">
-                        <button onClick={() => setShowNotifCenter(!showNotifCenter)} className="p-2 rounded-full bg-orange-500 hover:bg-orange-600 text-white shadow-md transition-colors relative">
-                            <Bell size={18} />
-                            {notifications.some(n => !n.read) && <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white dark:border-slate-900" />}
-                        </button>
-                    </Tooltip>
-                    {showNotifCenter && (
-                        <div className="absolute right-0 mt-3 w-80 z-50">
-                            <NotificationCenterPanel notifications={notifications} onMarkRead={markAsRead} onDelete={removeNotification} onClearAll={clearAll} onNavigate={(link) => { navigate(link); setShowNotifCenter(false); }} />
-                        </div>
-                    )}
-                </div>
-                {/* Franck status (desktop) */}
-                <div className="relative ml-2" ref={franckMenuRef}>
-                    <button
-                        onClick={() => setShowFranckMenu(!showFranckMenu)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wide flex items-center gap-1.5 transition-all hover:scale-105 cursor-pointer ${
-                            franckIsDown
-                                ? 'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100'
-                                : 'bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100'
-                        }`}
-                    >
-                        <span className={`w-1.5 h-1.5 rounded-full ${franckIsDown ? 'bg-red-500 animate-pulse' : 'bg-emerald-500'}`} />
-                        {franckIsDown ? 'Non connecté' : 'Franck en ligne'}
-                    </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="mt-2 pt-3 px-3 pb-1 border-t-2 border-orange-100 dark:border-slate-800"><ThemeToggle /></div>
+                            </div>
+                        )}
+                    </div>
+                </nav>
 
-                    {/* Franck dropdown menu */}
-                    {showFranckMenu && (
-                        <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-5 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="flex items-center gap-1 ml-auto lg:ml-2">
+                    <button type="button" onClick={() => setShowGlobalSearch(true)} className="chausson-icon" aria-label="Rechercher" title="Rechercher (⌘K)"><Search size={20} /></button>
+                    <div className="relative">
+                    <button type="button" onClick={() => setShowNotifCenter(!showNotifCenter)} className="chausson-icon" aria-label="Notifications" title="Notifications">
+                        <Bell size={20} />
+                        {notifications.some(n => !n.read) && <span className="absolute top-1.5 right-1.5 w-3 h-3 rounded-full bg-[#FFC857] border-2 border-white" />}
+                    </button>
+                </div>
+                    <button type="button" onClick={openFranck} className="chausson-franck-btn" title={franckIsDown ? 'Franck n’est pas connecté' : 'Parler à Franck'}>
+                        <img src={franckAvatar} alt="" className="w-9 h-9 rounded-full object-cover" />
+                        <span className="hidden sm:inline">Franck</span>
+                        {franckIsDown && <AlertTriangle size={16} aria-label="Non connecté" />}
+                    </button>
+                    <button type="button" onClick={() => setIsMobileMenuOpen(true)} className="chausson-icon lg:hidden" aria-label="Ouvrir le menu"><Menu size={24} /></button>
+                </div>
+            </div>
+            {showNotifCenter && (
+                <div className="absolute right-3 lg:right-6 top-[76px] w-[min(20rem,calc(100vw-1.5rem))] z-50 text-slate-800 dark:text-slate-100">
+                    <NotificationCenterPanel notifications={notifications} onMarkRead={markAsRead} onDelete={removeNotification} onClearAll={clearAll} onNavigate={(link) => { navigate(link); setShowNotifCenter(false); }} />
+                </div>
+            )}
+            <div ref={franckMenuRef} className="text-slate-800 dark:text-slate-100">
+                {showFranckMenu && (
+                        <div className="fixed right-3 lg:right-6 top-[76px] w-[min(22rem,calc(100vw-1.5rem))] max-h-[calc(100vh-6rem)] overflow-y-auto bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-5 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
                             <div className="flex items-center justify-between mb-4">
                                 <h3 className="font-serif text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
                                     {franckIsDown 
@@ -509,10 +362,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
                             {franckIsDown && (
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
                                     {isBackendDown 
-                                        ? 'Le serveur est injoignable. Vérifie que le terminal tourne.' 
+                                        ? "L'app ne répond pas. Ferme-la avec Cmd + Q, puis rouvre-la." 
                                         : (franckProvider === 'local'
                                             ? 'Le mode local est actif mais Ollama semble indisponible.'
-                                            : 'La clé API Gemini n\'est pas configurée ou est invalide.')}
+                                            : 'Franck attend sa clé : choisis son cerveau ci-dessous.')}
                                 </p>
                             )}
 
@@ -535,50 +388,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ isConfigured, isBackendDow
                                 {franckTestLoading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {franckIsDown ? 'Réessayer la connexion' : 'Tester la connexion'}
                             </button>
 
-                            {/* API Key input */}
+                            {franckSetupError && <p className="mb-3 text-xs text-red-600 dark:text-red-300">{franckSetupError}</p>}
+                            {franckSetupSuccess && <p className="mb-3 text-xs text-emerald-700 dark:text-emerald-300">Franck est connecté !</p>}
                             <div className="border-t border-slate-100 dark:border-slate-700 pt-3">
-                                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                                    <Key size={12} className="inline mr-1" /> Clé API Gemini
-                                </label>
-                                <div className="flex gap-2">
-                                    <input
-                                        type="password"
-                                        value={apiKeyInput}
-                                        onChange={(e) => setApiKeyInput(e.target.value)}
-                                        onKeyDown={(e) => e.key === 'Enter' && handleFranckApiKeySubmit()}
-                                        placeholder="AIzaSy..."
-                                        className="flex-1 px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-brand-orange placeholder:text-slate-400"
-                                    />
-                                    <button
-                                        onClick={handleFranckApiKeySubmit}
-                                        disabled={franckSetupLoading || !apiKeyInput.trim()}
-                                        className="px-4 py-2 rounded-xl bg-brand-orange text-white text-sm font-bold hover:bg-orange-600 transition-colors disabled:opacity-50"
-                                    >
-                                        {franckSetupLoading ? <Loader2 size={14} className="animate-spin" /> : 'OK'}
-                                    </button>
-                                </div>
-                                {franckSetupError && (
-                                    <p className="mt-2 text-xs text-red-500 flex items-center gap-1">
-                                        <AlertTriangle size={12} /> {franckSetupError}
-                                    </p>
-                                )}
-                                {franckSetupSuccess && (
-                                    <p className="mt-2 text-xs text-emerald-600 flex items-center gap-1">
-                                        <CheckCircle size={12} /> Franck est connecté !
-                                    </p>
-                                )}
-                                <p className="mt-2 text-[10px] text-slate-400">
-                                    Obtiens ta clé sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="underline hover:text-brand-orange">aistudio.google.com</a>
-                                </p>
+                                <BrainPicker onDone={onBrain} />
                             </div>
                         </div>
-                    )}
-                </div>
+                )}
             </div>
-
-            {/* Mobile drawer */}
-            <MobileDrawer />
         </header>
+
+        <MobileDrawer />
         {!isOnline && (
             <div className="sticky top-0 z-40 w-full bg-amber-400/90 text-slate-900 dark:text-slate-900 text-xs md:text-sm px-3 md:px-6 py-1.5 md:py-2 text-center font-medium shadow-sm flex items-center justify-center gap-2">
                 {isSyncing ? (

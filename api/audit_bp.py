@@ -225,7 +225,7 @@ def audit_wp_prospect():
         return jsonify({"error": str(e)}), 400
 
     if not is_configured():
-        return jsonify({"error": "Gemini n'est pas configuré."}), 503
+        return jsonify({"error": "Franck n'a pas encore de cerveau. Ajoute une clé dans Paramètres → IA."}), 503
 
     # 1) Probe HTML (fast)
     probe = _probe_html(url)
@@ -302,7 +302,7 @@ JSON strict :
             gemini_client=gemini_client,
             prompt=prompt,
             prefs=prefs,
-            cloud_model="gemini-2.5-flash",
+            cloud_model="gemini-3.5-flash-lite",
         )
     except Exception as e:
         logger.error("WP audit AI synthesis failed: %s", e)

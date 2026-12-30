@@ -85,7 +85,7 @@ const Radar: React.FC<{ levels: Record<string, number> }> = ({ levels }) => {
         .join(' ');
 
     return (
-        <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-md mx-auto">
+        <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-md mx-auto overflow-visible">
             {/* concentric pentagons */}
             {[1, 2, 3, 4, 5].map(level => {
                 const lvlR = (radius * level) / 5;
@@ -106,7 +106,7 @@ const Radar: React.FC<{ levels: Record<string, number> }> = ({ levels }) => {
             {/* data shape */}
             <polygon
                 points={points}
-                fill="rgba(168, 85, 247, 0.25)"
+                fill="rgba(154,74,107, 0.25)"
                 stroke="rgb(168, 85, 247)"
                 strokeWidth={2}
             />

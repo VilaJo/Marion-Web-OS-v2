@@ -1,0 +1,24 @@
+LA CHOCHONADE — INSTALLATION
+
+1. Double-clique sur « La chochonade » dans cette fenêtre.
+
+2. Ton Mac affiche un avertissement, car l'app ne vient pas de l'App Store.
+   C'est normal. Clique sur « Terminé » (surtout pas « Placer dans la corbeille »).
+
+3. Ouvre le menu Pomme > Réglages Système > Confidentialité et sécurité.
+   Descends jusqu'à « Sécurité » : à côté de « La chochonade »,
+   clique sur « Ouvrir quand même », puis confirme avec ton mot de passe Mac.
+   (Une seule fois.)
+
+4. Si ton Mac demande l'accès au dossier Bureau : clique sur « Autoriser ».
+   C'est là que se trouvent tes clients.
+
+L'app s'installe toute seule et s'ouvre dans ton navigateur.
+Ensuite, utilise l'icône « La chochonade » sur ton Bureau.
+
+Elle remplace l'icône « Eonora ». Tes clients, factures et réglages sont conservés. Une sauvegarde est faite
+avant la première ouverture.
+
+POUR ARRÊTER : clique sur La chochonade dans le Dock, puis Cmd + Q.
+
+UN PROBLÈME ? Envoie à Johan une capture d'écran du message.

@@ -10,7 +10,7 @@ import { useProjects, useSaveProject } from '../services/queries';
 import { SplashScreen } from '../components/SplashScreen';
 import { Invoice, Project } from '../types';
 import { loadStandaloneInvoices, upsertStandaloneInvoice } from '../utils/standaloneInvoicesStorage';
-import { requestNextInvoiceNumber } from '../services/invoiceNumbering';
+import { useNewInvoice } from '../hooks/useNewInvoice';
 import { runRecurrenceTick } from '../services/recurrenceTick';
 
 const FinanceDashboard = React.lazy(() => import('../components/FinanceDashboard').then(m => ({ default: m.FinanceDashboard })));
@@ -21,6 +21,7 @@ export const FinancesPage: React.FC = () => {
     const saveProjectMutation = useSaveProject();
     const { theme, currency, setShowGlobalInvoiceModal, setCurrentInvoiceToEdit } = useUIStore();
     const { addNotification } = useNotificationStore();
+    const newInvoice = useNewInvoice();
 
     const [standaloneRev, setStandaloneRev] = useState(0);
     const standaloneInvoices = useMemo(() => loadStandaloneInvoices(), [standaloneRev]);
@@ -42,24 +43,8 @@ export const FinancesPage: React.FC = () => {
     }, [projects.length, standaloneInvoices.length]);
 
     const openInvoiceModal = async (invoice?: Invoice, project?: Project | null) => {
-        if (!invoice) {
-            const number = await requestNextInvoiceNumber();
-            const newInv: Invoice = {
-                id: `inv-${Date.now()}`,
-                number,
-                date: new Date().toISOString().split('T')[0],
-                amount: 0,
-                status: 'Draft',
-                type: 'Invoice',
-                items: [],
-                clientAddress: '',
-                paymentTermsDays: 30,
-                history: [{ at: new Date().toISOString(), actor: 'Marion', action: 'create' }],
-            };
-            setCurrentInvoiceToEdit({ invoice: newInv });
-        } else {
-            setCurrentInvoiceToEdit({ invoice, project: project ?? undefined });
-        }
+        if (!invoice) return newInvoice();
+        setCurrentInvoiceToEdit({ invoice, project: project ?? undefined });
         setShowGlobalInvoiceModal(true);
     };
 

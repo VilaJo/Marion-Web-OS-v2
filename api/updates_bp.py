@@ -30,6 +30,7 @@ updates_bp = Blueprint('updates', __name__, url_prefix='/api/v1')
 _APP_ROOT = Path(__file__).resolve().parent.parent
 APP_VERSION = cfg.APP_VERSION
 GITHUB_REPO_API = "https://api.github.com/repos/VilaJo/Marion-Web-OS-v2"
+RELEASES_PAGE = "https://github.com/VilaJo/Marion-Web-OS-v2/releases/latest"
 BUILD_STAMP_FILE = _APP_ROOT / "BUILD_STAMP.json"
 INSTALLED_STAMP_FILE = _APP_ROOT / ".marion_installed.json"
 
@@ -211,6 +212,10 @@ def check_updates():
             except Exception:
                 pass
 
+        # The installed .app is updated by a new download: only a new release counts.
+        if os.getenv('MARION_INSTALLED_APP'):
+            commits_behind = False
+
         update_available = commits_behind or version_newer
 
         if update_available:
@@ -226,6 +231,7 @@ def check_updates():
             "currentVersion": APP_VERSION,
             "latestVersion": latest_version,
             "updateAvailable": update_available,
+            "versionNewer": version_newer,
             "commitsBehind": commits_behind,
             "localCommit": local_short or None,
             "remoteCommit": remote_short or None,
@@ -253,6 +259,14 @@ def apply_update():
     import subprocess
 
     try:
+        if os.getenv('MARION_INSTALLED_APP'):
+            subprocess.run(['open', RELEASES_PAGE], check=False)
+            return jsonify({
+                "success": True,
+                "message": "La page de téléchargement s'ouvre dans le navigateur.",
+                "instruction": "Télécharge la nouvelle version (.dmg), puis ouvre-la comme la première fois.",
+            })
+
         app_dir = Path(__file__).parent.parent
         update_script = app_dir / "METTRE_A_JOUR.command"
 

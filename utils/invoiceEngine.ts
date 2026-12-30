@@ -137,6 +137,15 @@ export function isArchivedStatus(s: InvoiceStatus): boolean {
     return s === 'Voided' || s === 'Archived';
 }
 
+/**
+ * Règle unique « facture non réglée » : une vraie facture (pas un devis), ni payée,
+ * ni annulée, ni archivée. À utiliser partout plutôt que de lister les statuts à la
+ * main — `Sent` (statut posé à l'émission) était oublié dans plusieurs écrans.
+ */
+export function isUnpaidInvoice(inv: Pick<Invoice, 'type' | 'status'>): boolean {
+    return inv.type === 'Invoice' && inv.status !== 'Paid' && !isArchivedStatus(inv.status);
+}
+
 // ---------------------------------------------------------------------------
 // Soft archive / hard delete
 // ---------------------------------------------------------------------------

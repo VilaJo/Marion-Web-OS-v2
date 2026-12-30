@@ -2,6 +2,7 @@
  * ClientsTable — Linear dense table of clients on the Dashboard
  */
 
+import { daysFromToday } from '../utils/projectHealth';
 import React, { useMemo, useState } from 'react';
 import { ArrowUp, ArrowDown, ArrowUpDown, FolderOpen } from 'lucide-react';
 import { Project, ProjectStatus } from '../types';
@@ -29,9 +30,9 @@ const STATUS_PRIORITY: Record<ProjectStatus, number> = {
 };
 
 const HEALTH_DOT_CLASSES: Record<'good' | 'warning' | 'danger', string> = {
-    good: 'bg-[#2aada0]',
+    good: 'bg-[#3B8A4B]',
     warning: 'bg-amber-400',
-    danger: 'bg-[#b05070]',
+    danger: 'bg-[#D42A3C]',
 };
 
 function openTasksCount(project: Project): number {
@@ -52,11 +53,6 @@ function formatDeadline(dateString: string | null): string {
     return `${dd}/${mm}`;
 }
 
-function daysUntil(dateString: string): number {
-    const target = new Date(dateString);
-    const now = new Date();
-    return Math.floor((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-}
 
 function initialsColorClasses(project: Project): string {
     return getFolderStatusAvatar(project.status);
@@ -147,7 +143,7 @@ export const ClientsTable: React.FC<ClientsTableProps> = ({ projects, onOpenProj
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {rows.map(({ project, health, nextDeadline }) => {
                             const pendingAmount = getPendingAmount(project);
-                            const withinWeek = !!nextDeadline && daysUntil(nextDeadline.date) <= 7;
+                            const withinWeek = !!nextDeadline && daysFromToday(nextDeadline.date) <= 7;
                             const folderColor = getFolderStatusColor(project.status);
 
                             return (
@@ -185,7 +181,7 @@ export const ClientsTable: React.FC<ClientsTableProps> = ({ projects, onOpenProj
                                         </div>
                                     </td>
                                     <td className="px-4 py-2.5 tabular-nums text-slate-600 dark:text-slate-300">{openTasksCount(project)}</td>
-                                    <td className={`px-4 py-2.5 whitespace-nowrap tabular-nums text-[13px] ${withinWeek ? 'text-[#b05070] font-medium' : 'text-slate-600 dark:text-slate-300'}`}>
+                                    <td className={`px-4 py-2.5 whitespace-nowrap tabular-nums text-[13px] ${withinWeek ? 'text-[#D42A3C] font-medium' : 'text-slate-600 dark:text-slate-300'}`}>
                                         {formatDeadline(nextDeadline?.date ?? null)}
                                     </td>
                                     <td className="px-4 py-2.5">
@@ -199,7 +195,7 @@ export const ClientsTable: React.FC<ClientsTableProps> = ({ projects, onOpenProj
                                     </td>
                                     <td className="px-4 py-2.5 text-right hidden md:table-cell">
                                         {pendingAmount > 0 ? (
-                                            <span className="text-[#2aada0] font-medium whitespace-nowrap tabular-nums text-[13px]">
+                                            <span className="text-[#3B8A4B] font-medium whitespace-nowrap tabular-nums text-[13px]">
                                                 {formatCurrencyWithSymbol(pendingAmount, 'CHF', 0)}
                                             </span>
                                         ) : (

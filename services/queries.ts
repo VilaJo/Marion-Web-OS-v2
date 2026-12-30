@@ -11,6 +11,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, apiGet, apiPost, apiDelete } from './api';
+import { trashExpense, trashFile } from './trash';
 import { Project, CalendarEvent, Expense, WorkflowPhase } from '../types';
 
 const getAiRoutingPayload = () => {
@@ -584,6 +585,8 @@ function mapFolderToProject(folder: any): Project {
         portalSettings: folder.portalSettings,
         portalComments: folder.portalComments,
         meetingReports: folder.meetingReports || [],
+        links: folder.links || undefined,
+        logoTransform: folder.logoTransform || undefined,
     } as Project;
 }
 
@@ -645,6 +648,7 @@ export function useSaveProject() {
     const queryClient = useQueryClient();
     
     return useMutation({
+        mutationKey: ['save-project'],
         mutationFn: async ({ project }: { project: Project; oldId?: string }) => {
             const res = await apiFetch('/api/v1/projects/save', {
                 method: 'POST',
@@ -679,7 +683,11 @@ export function useSaveProject() {
             }
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+            // Refetch only after the LAST in-flight save: an earlier scan could return stale
+            // disk state and visually undo a Kanban move that is still being written.
+            if (queryClient.isMutating({ mutationKey: ['save-project'] }) === 1) {
+                queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+            }
         },
     });
 }
@@ -691,13 +699,7 @@ export function useDeleteProject() {
     const queryClient = useQueryClient();
     
     return useMutation({
-        mutationFn: async (projectId: string) => {
-            const res = await apiFetch(`/api/v1/projects/delete?id=${encodeURIComponent(projectId)}`, {
-                method: 'DELETE',
-            });
-            if (!res.ok) throw new Error('Failed to delete project');
-            return res.json();
-        },
+        mutationFn: (projectId: string) => trashFile('client', projectId.split('/').pop() || projectId, projectId),
         onMutate: async (projectId) => {
             await queryClient.cancelQueries({ queryKey: queryKeys.projects });
             const previousProjects = queryClient.getQueryData<Project[]>(queryKeys.projects);
@@ -976,9 +978,11 @@ export function useUpdateGoogleEvent() {
             event: {
                 title: string;
                 description?: string;
-                date: string;
-                startTime: string;
-                duration: number;
+                /** Absents : la date et l'heure ne changent pas. */
+                date?: string;
+                startTime?: string;
+                duration?: number;
+                allDay?: boolean;
                 colorId?: string;
             };
         }) => {
@@ -1159,14 +1163,8 @@ export function useDeleteExpense() {
     const queryClient = useQueryClient();
     
     return useMutation({
-        mutationFn: async (expenseId: string) => {
-            const res = await apiFetch(`/api/v1/expenses/${expenseId}`, {
-                method: 'DELETE',
-            });
-            if (!res.ok) throw new Error('Failed to delete expense');
-            return res.json();
-        },
-        onMutate: async (expenseId) => {
+        mutationFn: ({ id, label }: { id: string; label: string }) => trashExpense(id, label),
+        onMutate: async ({ id: expenseId }) => {
             await queryClient.cancelQueries({ queryKey: queryKeys.expenses });
             const previousExpenses = queryClient.getQueryData<Expense[]>(queryKeys.expenses);
             if (previousExpenses) {

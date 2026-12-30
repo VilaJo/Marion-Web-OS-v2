@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import React, { useState, useRef, useMemo } from 'react';
 import { Project, Invoice, Expense } from '../types';
 import { Badge, Modal } from './Shared';
@@ -36,8 +37,9 @@ import { printElementAsPdf } from '../utils/pdfExport';
 import { useUIStore } from '../stores';
 import { applyRelanceTemplate } from '../utils/relanceTemplates';
 import { upsertStandaloneInvoice, removeStandaloneInvoice } from '../utils/standaloneInvoicesStorage';
+import { trashCopy } from '../services/trash';
 import { RelanceTemplateFields } from './RelanceTemplateFields';
-import { voidInvoice, canHardDelete, restoreInvoice, isArchivedStatus, buildCreditNote } from '../utils/invoiceEngine';
+import { voidInvoice, canHardDelete, restoreInvoice, isArchivedStatus, isUnpaidInvoice, buildCreditNote } from '../utils/invoiceEngine';
 import { requestNextInvoiceNumber } from '../services/invoiceNumbering';
 import {
     computeDso,
@@ -81,6 +83,11 @@ interface FinanceDashboardProps {
     onCreateInvoice?: () => void;
     onCreateEstimate?: () => void;
 }
+
+const STATUS_LABELS: Record<string, string> = {
+    Draft: 'Brouillon', Sent: 'Envoyée', Pending: 'En attente', Partial: 'Payée en partie', Paid: 'Payée',
+    Overdue: 'En retard', Cancelled: 'Annulée', Archived: 'Archivée',
+};
 
 const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
     projects,
@@ -176,7 +183,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
 
             try {
                 await printElementAsPdf(element, filename, { pageMarginMm: 10 });
-                confetti({ particleCount: 50, spread: 60, colors: ['#10B981', '#3B82F6'] });
+                confetti({ particleCount: 50, spread: 60, colors: ['#3B8A4B', '#9A4A6B'] });
             } catch (err) {
                 console.error("PDF Failed", err);
                 alert("Erreur lors de la génération du rapport.");
@@ -209,8 +216,9 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
     };
 
     const handleDeleteExpense = async (id: string) => {
-        if(!confirm("Supprimer cette dépense ?")) return;
-        deleteExpenseMutation.mutate(id);
+        if (!confirm('Mettre cette dépense à la corbeille ?')) return;
+        const expense = expenses.find((x) => x.id === id);
+        deleteExpenseMutation.mutate({ id, label: expense?.supplier || expense?.description || 'Dépense' });
     };
 
     const handleMarkAsPaid = (e: React.MouseEvent, invoice: Invoice, project: Project | null) => {
@@ -219,12 +227,12 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
         if (!project) {
             upsertStandaloneInvoice(updatedInvoice);
             onStandaloneInvoicesChanged?.();
-            confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 }, colors: ['#10B981', '#34D399'] });
+            confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 }, colors: ['#3B8A4B', '#5FA866'] });
             return;
         }
         const updatedInvoices = project.invoices.map(i => i.id === invoice.id ? updatedInvoice : i);
         onUpdateProject({ ...project, invoices: updatedInvoices });
-        confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 }, colors: ['#10B981', '#34D399'] });
+        confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 }, colors: ['#3B8A4B', '#5FA866'] });
     };
 
     /**
@@ -236,9 +244,10 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
         e.stopPropagation();
         if (canHardDelete(invoice)) {
             const ok = window.confirm(
-                `Supprimer définitivement le brouillon ${invoice.number} ? Cette action est irréversible.`
+                `Mettre le brouillon ${invoice.number} à la corbeille ?`
             );
             if (!ok) return;
+            void trashCopy('facture', `Brouillon ${invoice.number}, ${project?.clientName || invoice.clientDisplayName || 'sans dossier'}`, { projectId: project?.id, invoice });
             if (!project) {
                 removeStandaloneInvoice(invoice.id);
                 onStandaloneInvoicesChanged?.();
@@ -323,7 +332,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
         let body = applyRelanceTemplate(template, vars);
 
         try {
-            const res = await fetch('/api/v1/invoices/remind', {
+            const res = await apiFetch('/api/v1/invoices/remind', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -340,7 +349,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
             if (data.subject && data.body) {
                 subject = data.subject;
                 body = data.body;
-                confetti({ particleCount: 30, spread: 50, origin: { y: 0.7 }, colors: ['#b05070', '#4a72c4', '#2aada0'] });
+                confetti({ particleCount: 30, spread: 50, origin: { y: 0.7 }, colors: ['#D42A3C', '#9A4A6B', '#3B8A4B'] });
             }
         } catch (err) {
             console.warn("AI generation failed, using local template.");
@@ -426,7 +435,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
         else if (period === 'month') matchPeriod = date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
         let matchStatus = true;
         if (statusFilter === 'paid') matchStatus = inv.status === 'Paid';
-        if (statusFilter === 'pending') matchStatus = inv.status === 'Pending' || inv.status === 'Draft' || inv.status === 'Partial';
+        if (statusFilter === 'pending') matchStatus = isUnpaidInvoice(inv);
         return matchPeriod && matchStatus;
     });
 
@@ -445,7 +454,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
         .reduce((sum, i) => sum + invoiceEffectiveAmount(i), 0);
 
     const pendingRevenue = filteredInvoices
-        .filter(i => (i.status === 'Pending' || i.status === 'Draft' || i.status === 'Partial') && i.type === 'Invoice')
+        .filter(isUnpaidInvoice)
         .reduce((sum, i) => {
             const eff = invoiceEffectiveAmount(i);
             if (i.status === 'Partial' && i.payments) {
@@ -500,10 +509,10 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
     }
 
     const tabCls = (id: typeof activeTab) =>
-        `pb-2 text-[13px] font-medium border-b-2 -mb-px transition-colors whitespace-nowrap flex items-center gap-1 ${
+        `pt-3 pb-3 px-1 text-base font-bold border-b-2 -mb-px transition-colors whitespace-nowrap flex items-center gap-1 ${
             activeTab === id
-                ? 'border-slate-900 dark:border-slate-100 text-slate-900 dark:text-white'
-                : 'border-transparent text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                ? 'border-brand-orange text-slate-900 dark:text-white'
+                : 'border-transparent text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white'
         }`;
 
     const marginPct = totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0;
@@ -512,32 +521,32 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
 
     return (
         <div
-            className="flex flex-col gap-2.5 animate-in fade-in duration-200 h-[calc(100vh-6.5rem)] min-h-[480px]"
+            className="flex flex-col gap-4 animate-in fade-in duration-200 min-h-[calc(100vh-8rem)]"
             onClick={() => { setShowPeriodMenu(false); setShowStatusMenu(false); }}
         >
             {/* Header + actions — one row */}
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-                <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
-                    {currentTheme === 'unicorn' && <span>🍕</span>} Santé financière
-                </h2>
+                <h1 className="text-4xl flex items-center gap-1.5">
+                    {currentTheme === 'unicorn' && <span>🍕</span>} Facturation
+                </h1>
                 <div className="flex flex-wrap items-center gap-1.5">
                     <button
                         onClick={() => onCreateInvoice && onCreateInvoice()}
-                        className="px-2.5 py-1 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded-md text-xs font-medium flex items-center gap-1 hover:bg-slate-700 dark:hover:bg-slate-200 transition-colors"
+                        className="px-4 min-h-[44px] bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded-md text-sm font-medium flex items-center gap-1 hover:bg-slate-700 dark:hover:bg-slate-200 transition-colors"
                     >
-                        <Plus size={13} /> Facture
+                        <Plus size={16} /> Nouvelle facture
                     </button>
                     {currentTheme === 'unicorn' && (
                         <button
                             onClick={() => setShowPizzaModal(true)}
-                            className="px-2.5 py-1 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-medium flex items-center gap-1 text-slate-600 dark:text-slate-300"
+                            className="px-4 min-h-[44px] border border-slate-200 dark:border-slate-700 rounded-md text-sm font-medium flex items-center gap-1 text-slate-600 dark:text-slate-300"
                         >
                             <Pizza size={13} /> Pizza
                         </button>
                     )}
                     <button
                         onClick={() => setShowAccountingModal(true)}
-                        className="px-2.5 py-1 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-medium flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        className="px-4 min-h-[44px] border border-slate-200 dark:border-slate-700 rounded-md text-sm font-medium flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                         title="Exports Comptables & Fiscaux"
                     >
                         <FileDown size={13} /> <span className="hidden sm:inline">Compta</span>
@@ -545,7 +554,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                     <div className="relative">
                         <button
                             onClick={(e) => { e.stopPropagation(); setShowPeriodMenu(!showPeriodMenu); setShowStatusMenu(false); }}
-                            className={`px-2.5 py-1 border rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${showPeriodMenu ? 'border-slate-900 dark:border-slate-100 text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                            className={`px-4 min-h-[44px] border rounded-md text-sm font-medium flex items-center gap-1 transition-colors ${showPeriodMenu ? 'border-slate-900 dark:border-slate-100 text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
                         >
                             <Calendar size={13} /> {getPeriodLabel()} <ChevronDown size={11} />
                         </button>
@@ -555,7 +564,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                     <button
                                         key={p}
                                         onClick={() => setPeriod(p as any)}
-                                        className={`w-full text-left px-2 py-1.5 rounded-md text-xs flex justify-between items-center ${period === p ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
+                                        className={`w-full text-left px-2 py-1.5 rounded-md text-sm flex justify-between items-center ${period === p ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
                                     >
                                         {p === 'month' ? 'Ce Mois' : p === 'year' ? 'Cette Année' : 'Tout'}
                                         {period === p && <Check size={12} />}
@@ -571,66 +580,66 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
             </div>
 
             {/* Single KPI strip — everything above the fold */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
+            <div className="rounded-2xl bg-white dark:bg-slate-900 overflow-hidden shrink-0">
                 <div className="flex flex-wrap divide-x divide-slate-200 dark:divide-slate-700">
-                    <div className="flex-1 min-w-[100px] px-3 py-2">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">Encaissé</p>
-                        <p className="text-sm font-semibold tabular-nums text-[#2aada0] leading-tight">{formatCurrency(snapEncaisse)} <span className="text-[10px] text-slate-400 font-medium">{currency}</span></p>
+                    <div className="flex-1 min-w-[100px] px-4 py-3">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300">Encaissé</p>
+                        <p className="text-lg font-extrabold tabular-nums text-[#3B8A4B] leading-tight">{formatCurrency(snapEncaisse)} <span className="text-sm text-slate-400 font-medium">{currency}</span></p>
                     </div>
-                    <div className="flex-1 min-w-[100px] px-3 py-2">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">En attente</p>
-                        <p className="text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100 leading-tight">{formatCurrency(snapAttente)} <span className="text-[10px] text-slate-400 font-medium">{currency}</span></p>
+                    <div className="flex-1 min-w-[100px] px-4 py-3">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300">En attente</p>
+                        <p className="text-lg font-extrabold tabular-nums text-slate-800 dark:text-slate-100 leading-tight">{formatCurrency(snapAttente)} <span className="text-sm text-slate-400 font-medium">{currency}</span></p>
                     </div>
-                    <div className="flex-1 min-w-[100px] px-3 py-2">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">En retard</p>
-                        <p className={`text-sm font-semibold tabular-nums leading-tight ${snapRetard > 0 ? 'text-[#b05070]' : 'text-slate-800 dark:text-slate-100'}`}>{formatCurrency(snapRetard)} <span className="text-[10px] text-slate-400 font-medium">{currency}</span></p>
+                    <div className="flex-1 min-w-[100px] px-4 py-3">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300">En retard</p>
+                        <p className={`text-lg font-extrabold tabular-nums leading-tight ${snapRetard > 0 ? 'text-[#D42A3C]' : 'text-slate-800 dark:text-slate-100'}`}>{formatCurrency(snapRetard)} <span className="text-sm text-slate-400 font-medium">{currency}</span></p>
                     </div>
-                    <div className="flex-1 min-w-[110px] px-3 py-2">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">Bénéfice</p>
-                        <p className={`text-sm font-semibold tabular-nums leading-tight ${netProfit >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
-                            {formatCurrency(netProfit)} <span className="text-[10px] text-slate-400 font-medium">{currency}</span>
+                    <div className="flex-1 min-w-[110px] px-4 py-3">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300">Bénéfice</p>
+                        <p className={`text-lg font-extrabold tabular-nums leading-tight ${netProfit >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
+                            {formatCurrency(netProfit)} <span className="text-sm text-slate-400 font-medium">{currency}</span>
                         </p>
-                        <p className="text-[9px] text-slate-400">marge {marginPct}%</p>
+                        <p className="text-sm text-slate-400">marge {marginPct}%</p>
                     </div>
-                    <div className="flex-1 min-w-[140px] px-3 py-2 hidden sm:block">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400 mb-1">Flux</p>
+                    <div className="flex-1 min-w-[140px] px-4 py-3 hidden sm:block">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300 mb-1">Flux</p>
                         <div className="h-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex mb-1">
-                            <div className="h-full bg-[#b05070]" style={{ width: `${chargesPct}%` }} title="Charges" />
-                            <div className="h-full bg-[#2aada0]" style={{ width: `${profitPct}%` }} title="Bénéfice" />
+                            <div className="h-full bg-[#D42A3C]" style={{ width: `${chargesPct}%` }} title="Charges" />
+                            <div className="h-full bg-[#3B8A4B]" style={{ width: `${profitPct}%` }} title="Bénéfice" />
                         </div>
-                        <p className="text-[10px] tabular-nums text-slate-500 flex justify-between gap-2">
-                            <span className="flex items-center gap-0.5"><ArrowUpRight size={9} className="text-[#2aada0]" />{formatCurrency(totalRevenue)}</span>
-                            <span className="flex items-center gap-0.5"><ArrowDownRight size={9} className="text-[#b05070]" />{formatCurrency(totalExpenses)}</span>
+                        <p className="text-sm tabular-nums text-slate-500 flex justify-between gap-2">
+                            <span className="flex items-center gap-0.5"><ArrowUpRight size={9} className="text-[#3B8A4B]" />{formatCurrency(totalRevenue)}</span>
+                            <span className="flex items-center gap-0.5"><ArrowDownRight size={9} className="text-[#D42A3C]" />{formatCurrency(totalExpenses)}</span>
                         </p>
                     </div>
-                    <div className="flex-1 min-w-[72px] px-3 py-2">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">DSO</p>
+                    <div className="flex-1 min-w-[72px] px-4 py-3">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300" title="Délai moyen de paiement de tes clients">Délai moyen</p>
                         <p className="text-sm font-semibold text-slate-800 dark:text-white tabular-nums leading-tight">
                             {dso.days !== null ? dso.days : '—'}
-                            {dso.days !== null && <span className="text-[10px] text-slate-400 ml-0.5">j</span>}
+                            {dso.days !== null && <span className="text-sm text-slate-400 ml-0.5">j</span>}
                         </p>
                     </div>
-                    <div className="flex-1 min-w-[72px] px-3 py-2">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">Impayés</p>
-                        <p className={`text-sm font-semibold tabular-nums leading-tight ${overdueRatio.ratio > 0.2 ? 'text-[#b05070]' : 'text-slate-800 dark:text-white'}`}>
+                    <div className="flex-1 min-w-[72px] px-4 py-3">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300">Impayés</p>
+                        <p className={`text-lg font-extrabold tabular-nums leading-tight ${overdueRatio.ratio > 0.2 ? 'text-[#D42A3C]' : 'text-slate-800 dark:text-white'}`}>
                             {(overdueRatio.ratio * 100).toFixed(0)}%
                         </p>
                     </div>
-                    <div className="flex-1 min-w-[90px] px-3 py-2 hidden md:block">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">TVA {vatPayable.quarter}</p>
+                    <div className="flex-1 min-w-[90px] px-4 py-3 hidden md:block">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300">TVA {vatPayable.quarter}</p>
                         <p className="text-sm font-semibold text-slate-800 dark:text-white tabular-nums leading-tight">
                             {formatCurrency(vatPayable.total)}
                         </p>
                     </div>
-                    <div className="flex-1 min-w-[100px] px-3 py-2 hidden lg:block">
-                        <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5 flex items-center gap-1">
+                    <div className="basis-full px-4 py-3 hidden lg:flex items-center gap-4 border-t border-slate-200 dark:border-slate-700">
+                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-300 mb-0.5 flex items-center gap-1">
                             {compliance.every(c => c.ok) ? <Shield size={9} /> : <ShieldAlert size={9} />} Conformité
                         </p>
                         <div className="flex flex-wrap gap-x-2 gap-y-0.5">
                             {compliance.map(c => (
-                                <span key={c.id} className="inline-flex items-center gap-1 text-[9px]">
-                                    <span className={`w-1 h-1 rounded-full ${c.ok ? 'bg-[#2aada0]' : 'bg-[#b05070]'}`} />
-                                    <span className={c.ok ? 'text-slate-500' : 'text-[#b05070]'}>{c.label}</span>
+                                <span key={c.id} className="inline-flex items-center gap-1 text-sm">
+                                    <span className={`w-2 h-2 rounded-full ${c.ok ? 'bg-[#3B8A4B]' : 'bg-[#D42A3C]'}`} />
+                                    <span className={c.ok ? 'text-slate-500' : 'text-[#D42A3C]'}>{c.label}</span>
                                 </span>
                             ))}
                         </div>
@@ -640,8 +649,8 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
 
             {/* Overdue — single compact line */}
             {overdueAlerts.length > 0 && (
-                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 shrink-0 text-[11px] overflow-hidden">
-                    <AlertTriangle className="text-[#b05070] shrink-0" size={12} />
+                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 shrink-0 text-sm overflow-hidden">
+                    <AlertTriangle className="text-[#D42A3C] shrink-0" size={12} />
                     <span className="font-medium text-slate-600 dark:text-slate-300 shrink-0">
                         {overdueAlerts.length} retard{overdueAlerts.length > 1 ? 's' : ''}
                     </span>
@@ -649,7 +658,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                         {overdueAlerts.slice(0, 3).map(a => `${a.number} (${a.daysLate}j)`).join(' · ')}
                         {overdueAlerts.length > 3 ? ` · +${overdueAlerts.length - 3}` : ''}
                     </span>
-                    <span className="ml-auto tabular-nums text-[#b05070] font-medium shrink-0">
+                    <span className="ml-auto tabular-nums text-[#D42A3C] font-medium shrink-0">
                         {formatCurrency(overdueAlerts.reduce((s, a) => s + a.amountDue, 0))} {currency}
                     </span>
                 </div>
@@ -660,7 +669,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                 <div className="flex gap-3 px-3 border-b border-slate-200 dark:border-slate-800 overflow-x-auto shrink-0">
                     <button onClick={() => setActiveTab('revenus')} className={tabCls('revenus')}>Revenus</button>
                     <button onClick={() => setActiveTab('depenses')} className={tabCls('depenses')}>Dépenses</button>
-                    <button onClick={() => setActiveTab('analytics')} className={tabCls('analytics')}><BarChart3 size={13} /> Analytics</button>
+                    <button onClick={() => setActiveTab('analytics')} className={tabCls('analytics')}><BarChart3 size={13} /> Analyses</button>
                     <button onClick={() => setActiveTab('temps')} className={tabCls('temps')}><Clock size={13} /> Temps</button>
                     <button onClick={() => setActiveTab('tresorerie')} className={tabCls('tresorerie')}><PiggyBank size={13} /> Trésorerie</button>
                     <button onClick={() => setActiveTab('export')} className={tabCls('export')}><FileSpreadsheet size={13} /> Export</button>
@@ -671,7 +680,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                     >
                         <Archive size={13} /> Archives
                         {archivedInvoices.length > 0 && (
-                            <span className="text-[10px] text-slate-400">{archivedInvoices.length}</span>
+                            <span className="text-sm text-slate-400">{archivedInvoices.length}</span>
                         )}
                     </button>
                 </div>
@@ -686,12 +695,12 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                         <div className="border-b border-slate-100 dark:border-slate-800">
                             <button
                                 onClick={() => setShowRelanceTemplates(s => !s)}
-                                className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                                className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                             >
                                 <div className="flex items-center gap-2">
                                     <Send size={13} className="text-slate-400" />
-                                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Modèles de relance</span>
-                                    <span className="text-[10px] text-slate-400 hidden sm:inline">pour le bouton Relancer</span>
+                                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Modèles de relance</span>
+                                    <span className="text-sm text-slate-400 hidden sm:inline">pour le bouton Relancer</span>
                                 </div>
                                 <ChevronDown
                                     size={16}
@@ -700,31 +709,31 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                             </button>
                             {showRelanceTemplates && (
                                 <div className="px-6 pb-5 pt-2 space-y-3 bg-slate-50/40 dark:bg-slate-800/30">
-                                    <p className="text-xs text-slate-500">
-                                        Variables disponibles : <code className="text-[10px] bg-slate-100 dark:bg-slate-800 px-1 rounded">{'{client} {numero} {montant} {echeance}'}</code>
+                                    <p className="text-sm text-slate-500">
+                                        Variables disponibles : <code className="text-sm bg-slate-100 dark:bg-slate-800 px-1 rounded">{'{client} {numero} {montant} {echeance}'}</code>
                                     </p>
                                     <RelanceTemplateFields />
                                 </div>
                             )}
                         </div>
 
-                        <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                            <h3 className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
+                        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
+                            <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
                                 <FileText className="text-slate-400" size={13} />
                                 Factures · {filteredInvoices.length}
                             </h3>
-                            {filteredInvoices.length === 0 && <span className="text-[11px] text-slate-400 italic">Aucun document pour cette période.</span>}
+                            {filteredInvoices.length === 0 && <span className="text-sm text-slate-400 italic">Aucun document pour cette période.</span>}
                         </div>
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="sticky top-0 bg-white dark:bg-slate-900 text-slate-400 uppercase font-semibold tracking-widest text-[10px] border-b border-slate-100 dark:border-slate-800">
+                            <table className="w-full text-left text-base">
+                                <thead className="sticky top-0 bg-white dark:bg-slate-900 text-slate-400 uppercase font-semibold tracking-widest text-sm border-b border-slate-100 dark:border-slate-800">
                                     <tr>
-                                        <th className="px-3 py-2">Numéro</th>
-                                        <th className="px-3 py-2">Client</th>
-                                        <th className="px-3 py-2">Date</th>
-                                        <th className="px-3 py-2 text-right">Montant TTC</th>
-                                        <th className="px-3 py-2 text-center">Statut</th>
-                                        <th className="px-3 py-2 text-right">Action</th>
+                                        <th className="px-4 py-3">Numéro</th>
+                                        <th className="px-4 py-3">Client</th>
+                                        <th className="px-4 py-3">Date</th>
+                                        <th className="px-4 py-3 text-right">Montant TTC</th>
+                                        <th className="px-4 py-3 text-center">Statut</th>
+                                        <th className="px-4 py-3 text-right">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
@@ -737,33 +746,33 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                 onOpenInvoice(invClean as Invoice, openProj);
                                             }}
                                         >
-                                            <td className="px-3 py-2 font-medium text-slate-900 dark:text-white">
+                                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">
                                                 {inv.number}
-                                                {inv.type === 'Estimate' && <span className="ml-1.5 text-[9px] bg-slate-100 dark:bg-slate-700 px-1 py-0.5 rounded text-slate-500">DEVIS</span>}
+                                                {inv.type === 'Estimate' && <span className="ml-1.5 text-sm bg-slate-100 dark:bg-slate-700 px-1 py-0.5 rounded text-slate-500">DEVIS</span>}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td className="px-4 py-3">
                                                 <div className="flex items-center gap-2">
-                                                    <div className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                                    <div className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm font-semibold text-slate-600 dark:text-slate-300">
                                                         {invoiceRowInitials(inv)}
                                                     </div>
                                                     <span className="text-slate-800 dark:text-white font-medium truncate max-w-[160px]">{invoiceRowClientLabel(inv)}</span>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-2 text-slate-500 dark:text-slate-300 text-[13px] tabular-nums">{new Date(inv.date).toLocaleDateString()}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums font-medium text-slate-900 dark:text-white">
+                                            <td className="px-4 py-3 text-slate-500 dark:text-slate-300 text-base tabular-nums">{new Date(inv.date).toLocaleDateString('fr-CH')}</td>
+                                            <td className="px-4 py-3 text-right tabular-nums font-medium text-slate-900 dark:text-white">
                                                 {formatCurrency(invoiceEffectiveAmount(inv))} {currency}
                                             </td>
-                                            <td className="px-3 py-2 text-center">
+                                            <td className="px-4 py-3 text-center">
                                                 <Badge color={inv.status === 'Paid' ? 'green' : inv.status === 'Partial' ? 'blue' : inv.status === 'Pending' ? 'yellow' : 'gray'}>
-                                                    {inv.status}
+                                                    {STATUS_LABELS[inv.status] || inv.status}
                                                 </Badge>
                                             </td>
-                                            <td className="px-3 py-2 text-right flex justify-end gap-1">
+                                            <td className="px-4 py-3 text-right flex justify-end gap-1">
                                                 {/* Mark Paid */}
                                                 {inv.status !== 'Paid' && (
                                                     <button 
                                                         onClick={(e) => handleMarkAsPaid(e, inv, inv.project)}
-                                                        className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#2aada0] rounded-md transition-colors"
+                                                        className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#3B8A4B] rounded-md transition-colors"
                                                         title="Marquer comme payé"
                                                     >
                                                         <Check size={15} />
@@ -800,7 +809,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                 {/* Supprimer (brouillon) / Annuler (facture émise) */}
                                                 <button
                                                     onClick={(e) => handleVoidOrDelete(e, inv, inv.project)}
-                                                    className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-400 hover:text-[#b05070] transition-colors"
+                                                    className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-400 hover:text-[#D42A3C] transition-colors"
                                                     title={canHardDelete(inv) ? 'Supprimer le brouillon' : 'Annuler la facture (conservée 10 ans)'}
                                                 >
                                                     <Trash2 size={15} />
@@ -817,34 +826,34 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                 {/* DEPENSES TABLE */}
                 {activeTab === 'depenses' && (
                     <>
-                        <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center gap-2">
+                        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center gap-2">
                             <div className="flex items-center gap-3">
-                                <h3 className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
+                                <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
                                     <ShoppingBag className="text-slate-400" size={13} />
                                     Achats · {filteredExpenses.length}
                                 </h3>
                                 <button 
                                     onClick={() => fileInputRef.current?.click()}
                                     disabled={isScanning}
-                                    className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 transition-colors"
+                                    className="px-4 min-h-[44px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 transition-colors"
                                 >
                                     {isScanning ? <ScanLine className="animate-spin" size={13}/> : <UploadCloud size={13}/>}
                                     {isScanning ? "Analyse…" : "Scanner"}
                                 </button>
                                 <input type="file" ref={fileInputRef} className="hidden" accept="image/*,application/pdf" onChange={handleExpenseUpload} />
                             </div>
-                            {filteredExpenses.length === 0 && <span className="text-[11px] text-slate-400 italic">Aucune dépense.</span>}
+                            {filteredExpenses.length === 0 && <span className="text-sm text-slate-400 italic">Aucune dépense.</span>}
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
-                                <thead className="sticky top-0 bg-white dark:bg-slate-900 text-slate-400 uppercase font-semibold tracking-widest text-[10px] border-b border-slate-100 dark:border-slate-800">
+                                <thead className="sticky top-0 bg-white dark:bg-slate-900 text-slate-400 uppercase font-semibold tracking-widest text-sm border-b border-slate-100 dark:border-slate-800">
                                     <tr>
-                                        <th className="px-3 py-2">Date</th>
-                                        <th className="px-3 py-2">Fournisseur</th>
-                                        <th className="px-3 py-2">Catégorie</th>
-                                        <th className="px-3 py-2">Description</th>
-                                        <th className="px-3 py-2 text-right">Montant</th>
-                                        <th className="px-3 py-2 text-right">Action</th>
+                                        <th className="px-4 py-3">Date</th>
+                                        <th className="px-4 py-3">Fournisseur</th>
+                                        <th className="px-4 py-3">Catégorie</th>
+                                        <th className="px-4 py-3">Description</th>
+                                        <th className="px-4 py-3 text-right">Montant</th>
+                                        <th className="px-4 py-3 text-right">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -853,21 +862,21 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                             key={exp.id} 
                                             className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
                                         >
-                                            <td className="px-3 py-2 text-slate-500 dark:text-slate-300 text-[13px] tabular-nums">{new Date(exp.date).toLocaleDateString()}</td>
-                                            <td className="px-3 py-2 font-medium text-slate-900 dark:text-white">{exp.supplier}</td>
-                                            <td className="px-3 py-2">
-                                                <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                            <td className="px-4 py-3 text-slate-500 dark:text-slate-300 text-base tabular-nums">{new Date(exp.date).toLocaleDateString('fr-CH')}</td>
+                                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">{exp.supplier}</td>
+                                            <td className="px-4 py-3">
+                                                <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-sm font-medium text-slate-600 dark:text-slate-300">
                                                     {exp.category}
                                                 </span>
                                             </td>
-                                            <td className="px-3 py-2 text-slate-500 dark:text-slate-400 text-xs max-w-[200px] truncate" title={exp.description}>{exp.description}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums font-medium text-[#b05070]">
+                                            <td className="px-4 py-3 text-slate-500 dark:text-slate-400 text-sm max-w-[200px] truncate" title={exp.description}>{exp.description}</td>
+                                            <td className="px-4 py-3 text-right tabular-nums font-medium text-[#D42A3C]">
                                                 -{formatCurrency(exp.amount)} {currency}
                                             </td>
-                                            <td className="px-3 py-2 text-right flex justify-end gap-1">
+                                            <td className="px-4 py-3 text-right flex justify-end gap-1">
                                                 {exp.fileUrl && (
                                                     <button 
-                                                        onClick={() => fetch('/api/v1/files/open', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ path: `Dépenses/${exp.id}${exp.fileUrl.substring(exp.fileUrl.lastIndexOf('.'))}` }) }) } 
+                                                        onClick={() => apiFetch('/api/v1/files/open', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ path: `Dépenses/${exp.id}${exp.fileUrl.substring(exp.fileUrl.lastIndexOf('.'))}` }) }) } 
                                                         className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-400 hover:text-slate-700 transition-colors"
                                                         title="Voir le justificatif"
                                                     >
@@ -876,7 +885,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                 )}
                                                 <button 
                                                     onClick={() => handleDeleteExpense(exp.id)}
-                                                    className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-400 hover:text-[#b05070] transition-colors"
+                                                    className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-400 hover:text-[#D42A3C] transition-colors"
                                                 >
                                                     <Trash2 size={15} />
                                                 </button>
@@ -896,20 +905,20 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                         {analyticsData && (
                             <div className="flex flex-wrap border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
                                 <div className="flex-1 min-w-[120px] px-4 py-3">
-                                    <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Devis → Facture</div>
-                                    <div className="text-xl font-semibold tabular-nums text-[#4a72c4]">{analyticsData.conversionRates.estimateToInvoice}%</div>
+                                    <div className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Devis → Facture</div>
+                                    <div className="text-xl font-semibold tabular-nums text-[#9A4A6B]">{analyticsData.conversionRates.estimateToInvoice}%</div>
                                 </div>
                                 <div className="flex-1 min-w-[120px] px-4 py-3">
-                                    <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Facture → Payée</div>
-                                    <div className="text-xl font-semibold tabular-nums text-[#2aada0]">{analyticsData.conversionRates.invoiceToPaid}%</div>
+                                    <div className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Facture → Payée</div>
+                                    <div className="text-xl font-semibold tabular-nums text-[#3B8A4B]">{analyticsData.conversionRates.invoiceToPaid}%</div>
                                 </div>
                                 <div className="flex-1 min-w-[120px] px-4 py-3">
-                                    <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Délai paiement</div>
-                                    <div className="text-xl font-semibold tabular-nums text-slate-800 dark:text-white">{analyticsData.avgPaymentDelay}<span className="text-xs text-slate-400 ml-0.5">j</span></div>
+                                    <div className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Délai paiement</div>
+                                    <div className="text-xl font-semibold tabular-nums text-slate-800 dark:text-white">{analyticsData.avgPaymentDelay}<span className="text-sm text-slate-400 ml-0.5">j</span></div>
                                 </div>
                                 <div className="flex-1 min-w-[120px] px-4 py-3">
-                                    <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">CA Total</div>
-                                    <div className="text-xl font-semibold tabular-nums text-slate-800 dark:text-white">{formatCurrency(analyticsData.totals.totalRevenue)} <span className="text-xs text-slate-400">{currency}</span></div>
+                                    <div className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">CA Total</div>
+                                    <div className="text-xl font-semibold tabular-nums text-slate-800 dark:text-white">{formatCurrency(analyticsData.totals.totalRevenue)} <span className="text-sm text-slate-400">{currency}</span></div>
                                 </div>
                             </div>
                         )}
@@ -917,7 +926,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                         {/* SVG Line Chart - Monthly Revenue Trend */}
                         {analyticsData && analyticsData.monthlyRevenue.length > 0 && (
                             <div>
-                                <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2 mb-4">
+                                <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2 mb-4">
                                     <TrendingUp className="text-slate-400" size={16} />
                                     Tendance CA mensuel (12 mois)
                                 </h3>
@@ -954,16 +963,16 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                 <path d={areaPath} fill="url(#areaGradient)" />
                                                 <defs>
                                                     <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="0%" stopColor="#2aada0" stopOpacity="0.25" />
-                                                        <stop offset="100%" stopColor="#2aada0" stopOpacity="0.02" />
+                                                        <stop offset="0%" stopColor="#3B8A4B" stopOpacity="0.25" />
+                                                        <stop offset="100%" stopColor="#3B8A4B" stopOpacity="0.02" />
                                                     </linearGradient>
                                                 </defs>
                                                 {/* Line */}
-                                                <path d={linePath} fill="none" stroke="#2aada0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                                <path d={linePath} fill="none" stroke="#3B8A4B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                                                 {/* Data points */}
                                                 {points.map((p, i) => (
                                                     <g key={i}>
-                                                        <circle cx={p.x} cy={p.y} r="3" fill="#2aada0" stroke="white" strokeWidth="1.5" />
+                                                        <circle cx={p.x} cy={p.y} r="3" fill="#3B8A4B" stroke="white" strokeWidth="1.5" />
                                                         {/* X-axis labels */}
                                                         {i % 2 === 0 && (
                                                             <text x={p.x} y={H - 4} textAnchor="middle" className="fill-slate-400 text-[7px]">{p.label.split(' ')[0]}</text>
@@ -980,13 +989,13 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
 
                         {/* Top Clients with Real Time & Profitability */}
                         <div>
-                            <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2 mb-4">
+                            <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2 mb-4">
                                 <Users className="text-slate-400" size={16} />
                                 Top clients (revenus & temps réel)
                             </h3>
                             {analyticsData && analyticsData.topClients.length > 0 ? (
                                 <table className="w-full text-sm">
-                                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-xs">
+                                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-sm">
                                         <tr>
                                             <th className="px-4 py-3 text-left">Client</th>
                                             <th className="px-4 py-3 text-right">Revenus</th>
@@ -1000,26 +1009,26 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                             <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                                 <td className="px-4 py-3">
                                                     <div className="flex items-center gap-2">
-                                                        <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold">
+                                                        <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-sm font-bold">
                                                             {c.client.substring(0, 2).toUpperCase()}
                                                         </div>
                                                         <span className="font-medium text-slate-800 dark:text-white">{c.client}</span>
                                                     </div>
                                                 </td>
-                                                <td className="px-4 py-3 text-right tabular-nums font-medium text-[#2aada0]">{formatCurrency(c.revenue)} {currency}</td>
+                                                <td className="px-4 py-3 text-right tabular-nums font-medium text-[#3B8A4B]">{formatCurrency(c.revenue)} {currency}</td>
                                                 <td className="px-4 py-3 text-right tabular-nums">{c.hours > 0 ? `${c.hours}h` : '—'}</td>
                                                 <td className="px-4 py-3 text-right tabular-nums">{c.hourlyRate > 0 ? `${c.hourlyRate.toFixed(0)} ${currency}/h` : '—'}</td>
                                                 <td className="px-4 py-3 text-center">
                                                     {c.hourlyRate >= 150 ? (
-                                                        <span className="text-xs font-medium text-[#2aada0]">Excellent</span>
+                                                        <span className="text-sm font-medium text-[#3B8A4B]">Excellent</span>
                                                     ) : c.hourlyRate >= 100 ? (
-                                                        <span className="text-xs font-medium text-[#7C9A7E]">Bon</span>
+                                                        <span className="text-sm font-medium text-[#A05C08]">Bon</span>
                                                     ) : c.hourlyRate >= 50 ? (
-                                                        <span className="text-xs font-medium text-slate-500">Moyen</span>
+                                                        <span className="text-sm font-medium text-slate-500">Moyen</span>
                                                     ) : c.hours > 0 ? (
-                                                        <span className="text-xs font-medium text-[#b05070]">Faible</span>
+                                                        <span className="text-sm font-medium text-[#D42A3C]">Faible</span>
                                                     ) : (
-                                                        <span className="text-slate-400 text-xs">—</span>
+                                                        <span className="text-slate-400 text-sm">—</span>
                                                     )}
                                                 </td>
                                             </tr>
@@ -1051,16 +1060,16 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                         const maxRevenue = Math.max(...revenueByClient.map(c => c.revenue + c.pending), 1);
                                         return revenueByClient.slice(0, 10).map((client, idx) => (
                                             <div key={idx} className="flex items-center gap-4">
-                                                <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-600 dark:text-slate-300">
+                                                <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-sm font-bold text-slate-600 dark:text-slate-300">
                                                     {client.initials}
                                                 </div>
                                                 <div className="flex-1">
                                                     <div className="flex justify-between mb-1">
                                                         <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{client.name}</span>
-                                                        <span className="text-sm tabular-nums font-medium text-[#2aada0]">{formatCurrency(client.revenue)} {currency}</span>
+                                                        <span className="text-sm tabular-nums font-medium text-[#3B8A4B]">{formatCurrency(client.revenue)} {currency}</span>
                                                     </div>
                                                     <div className="h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
-                                                        <div className="h-full bg-[#2aada0]" style={{ width: `${(client.revenue / maxRevenue) * 100}%` }} />
+                                                        <div className="h-full bg-[#3B8A4B]" style={{ width: `${(client.revenue / maxRevenue) * 100}%` }} />
                                                         <div className="h-full bg-slate-300 dark:bg-slate-500" style={{ width: `${(client.pending / maxRevenue) * 100}%` }} />
                                                     </div>
                                                 </div>
@@ -1073,7 +1082,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
 
                         {/* Revenue by Month with N-1 Comparison */}
                         <div>
-                            <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2 mb-4">
+                            <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2 mb-4">
                                 <BarChart3 className="text-slate-400" size={16} />
                                 Revenus mensuels (N vs N-1)
                             </h3>
@@ -1102,41 +1111,41 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                     title={`N-1: ${formatCurrency(d.lastYear)} ${currency}`}
                                                 />
                                                 <div 
-                                                    className="w-3 bg-[#2aada0] rounded-t" 
+                                                    className="w-3 bg-[#3B8A4B] rounded-t" 
                                                     style={{ height: `${(d.thisYear / maxVal) * 100}%`, minHeight: d.thisYear > 0 ? '4px' : '0' }}
                                                     title={`N: ${formatCurrency(d.thisYear)} ${currency}`}
                                                 />
                                             </div>
-                                            <span className="text-[10px] text-slate-500 font-medium">{d.month}</span>
+                                            <span className="text-sm text-slate-500 font-medium">{d.month}</span>
                                         </div>
                                     ));
                                 })()}
                             </div>
-                            <div className="flex gap-4 mt-4 justify-center text-xs text-slate-400">
+                            <div className="flex gap-4 mt-4 justify-center text-sm text-slate-400">
                                 <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" /> N-1</span>
-                                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#2aada0]" /> Cette année</span>
+                                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#3B8A4B]" /> Cette année</span>
                             </div>
                         </div>
 
                         {/* Year-over-Year Comparison */}
                         <div className="flex flex-wrap border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
                             <div className="flex-1 min-w-[140px] px-4 py-3">
-                                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Cette année</p>
-                                <p className="text-xl font-semibold text-[#2aada0] tabular-nums">
-                                    {allInvoices.filter(i => new Date(i.date).getFullYear() === new Date().getFullYear() && i.status === 'Paid').reduce((s, i) => s + invoiceEffectiveAmount(i), 0).toLocaleString('fr-CH')} <span className="text-xs text-slate-400 font-medium">{currency}</span>
+                                <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Cette année</p>
+                                <p className="text-xl font-semibold text-[#3B8A4B] tabular-nums">
+                                    {allInvoices.filter(i => new Date(i.date).getFullYear() === new Date().getFullYear() && i.status === 'Paid').reduce((s, i) => s + invoiceEffectiveAmount(i), 0).toLocaleString('fr-CH')} <span className="text-sm text-slate-400 font-medium">{currency}</span>
                                 </p>
                             </div>
                             <div className="flex-1 min-w-[140px] px-4 py-3">
-                                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Année précédente</p>
+                                <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Année précédente</p>
                                 <p className="text-xl font-semibold text-slate-800 dark:text-white tabular-nums">
-                                    {allInvoices.filter(i => new Date(i.date).getFullYear() === new Date().getFullYear() - 1 && i.status === 'Paid').reduce((s, i) => s + invoiceEffectiveAmount(i), 0).toLocaleString('fr-CH')} <span className="text-xs text-slate-400 font-medium">{currency}</span>
+                                    {allInvoices.filter(i => new Date(i.date).getFullYear() === new Date().getFullYear() - 1 && i.status === 'Paid').reduce((s, i) => s + invoiceEffectiveAmount(i), 0).toLocaleString('fr-CH')} <span className="text-sm text-slate-400 font-medium">{currency}</span>
                                 </p>
                                 {(() => {
                                     const thisY = allInvoices.filter(i => new Date(i.date).getFullYear() === new Date().getFullYear() && i.status === 'Paid').reduce((s, i) => s + invoiceEffectiveAmount(i), 0);
                                     const lastY = allInvoices.filter(i => new Date(i.date).getFullYear() === new Date().getFullYear() - 1 && i.status === 'Paid').reduce((s, i) => s + invoiceEffectiveAmount(i), 0);
                                     const diff = lastY > 0 ? ((thisY - lastY) / lastY * 100).toFixed(0) : 0;
                                     return (
-                                        <p className={`text-[11px] mt-0.5 flex items-center gap-1 ${Number(diff) >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                        <p className={`text-sm mt-0.5 flex items-center gap-1 ${Number(diff) >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                             {Number(diff) >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
                                             {diff}% vs N-1
                                         </p>
@@ -1173,7 +1182,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                 {activeTab === 'temps' && (
                     <div className="p-6 space-y-6">
                         <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2">
+                            <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2">
                                 <Clock className="text-slate-400" size={16} />
                                 Rapport temps passé
                             </h3>
@@ -1206,7 +1215,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                 return (
                                     <>
                                         <table className="w-full text-sm">
-                                            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-xs">
+                                            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-sm">
                                                 <tr>
                                                     <th className="px-4 py-3 text-left">Client</th>
                                                     <th className="px-4 py-3 text-right">Heures</th>
@@ -1220,7 +1229,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                     <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                                         <td className="px-4 py-3">
                                                             <div className="flex items-center gap-2">
-                                                                <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold">
+                                                                <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-sm font-bold">
                                                                     {p.initials}
                                                                 </div>
                                                                 <span className="font-medium text-slate-800 dark:text-white">{p.name}</span>
@@ -1228,9 +1237,9 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                         </td>
                                                         <td className="px-4 py-3 text-right tabular-nums">
                                                             {p.hours}h
-                                                            {!p.isReal && <span className="text-[9px] text-slate-400 ml-1" title="Estimation basée sur les tâches">est.</span>}
+                                                            {!p.isReal && <span className="text-sm text-slate-400 ml-1" title="Estimation basée sur les tâches">est.</span>}
                                                         </td>
-                                                        <td className="px-4 py-3 text-right tabular-nums font-medium text-[#2aada0]">
+                                                        <td className="px-4 py-3 text-right tabular-nums font-medium text-[#3B8A4B]">
                                                             {formatCurrency(p.revenue)} {currency}
                                                         </td>
                                                         <td className="px-4 py-3 text-right tabular-nums">
@@ -1238,13 +1247,13 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                         </td>
                                                         <td className="px-4 py-3 text-center">
                                                             {p.hourlyRate >= 150 ? (
-                                                                <span className="text-xs font-medium text-[#2aada0]">Excellent</span>
+                                                                <span className="text-sm font-medium text-[#3B8A4B]">Excellent</span>
                                                             ) : p.hourlyRate >= 100 ? (
-                                                                <span className="text-xs font-medium text-[#7C9A7E]">Bon</span>
+                                                                <span className="text-sm font-medium text-[#A05C08]">Bon</span>
                                                             ) : p.hourlyRate >= 50 ? (
-                                                                <span className="text-xs font-medium text-slate-500">Moyen</span>
+                                                                <span className="text-sm font-medium text-slate-500">Moyen</span>
                                                             ) : (
-                                                                <span className="text-xs font-medium text-[#b05070]">Faible</span>
+                                                                <span className="text-sm font-medium text-[#D42A3C]">Faible</span>
                                                             )}
                                                         </td>
                                                     </tr>
@@ -1255,26 +1264,26 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                         {/* Summary Stats */}
                                         <div className="flex flex-wrap border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-x divide-slate-200 dark:divide-slate-700 mt-6">
                                             <div className="flex-1 min-w-[100px] px-4 py-3 text-center">
-                                                <p className="text-xl font-semibold text-[#4a72c4] tabular-nums">
+                                                <p className="text-xl font-semibold text-[#9A4A6B] tabular-nums">
                                                     {projectsWithTime.reduce((s, p) => s + p.hours, 0)}h
                                                 </p>
-                                                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mt-0.5">Total heures</p>
+                                                <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mt-0.5">Total heures</p>
                                             </div>
                                             <div className="flex-1 min-w-[100px] px-4 py-3 text-center">
-                                                <p className="text-xl font-semibold text-[#2aada0] tabular-nums">
+                                                <p className="text-xl font-semibold text-[#3B8A4B] tabular-nums">
                                                     {(() => {
                                                         const totalHours = projectsWithTime.reduce((s, p) => s + p.hours, 0);
                                                         const totalRevenue = projectsWithTime.reduce((s, p) => s + p.revenue, 0);
                                                         return totalHours > 0 ? (totalRevenue / totalHours).toFixed(0) : 0;
-                                                    })()} <span className="text-xs text-slate-400 font-medium">{currency}/h</span>
+                                                    })()} <span className="text-sm text-slate-400 font-medium">{currency}/h</span>
                                                 </p>
-                                                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mt-0.5">Taux moyen</p>
+                                                <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mt-0.5">Taux moyen</p>
                                             </div>
                                             <div className="flex-1 min-w-[100px] px-4 py-3 text-center">
                                                 <p className="text-xl font-semibold text-slate-800 dark:text-white tabular-nums">
                                                     {projectsWithTime.filter(p => p.hourlyRate >= 100).length}
                                                 </p>
-                                                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mt-0.5">Projets rentables</p>
+                                                <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mt-0.5">Projets rentables</p>
                                             </div>
                                         </div>
                                     </>
@@ -1314,7 +1323,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                 {activeTab === 'tresorerie' && (
                     <div className="p-6 space-y-6">
                         <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2">
+                            <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2">
                                 <PiggyBank className="text-slate-400" size={16} />
                                 Prévisions de trésorerie
                             </h3>
@@ -1322,11 +1331,11 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
 
                         {/* Prévisionnel 12 mois v2 — récurrentes + moyenne mobile (Phase 6) */}
                         <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-xl">
-                            <h4 className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">
+                            <h4 className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-3">
                                 Prévisionnel 12 mois — récurrentes + tendance
                             </h4>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs">
+                                <table className="w-full text-sm">
                                     <thead className="text-slate-400 uppercase tracking-wider">
                                         <tr>
                                             <th className="text-left py-1.5 pr-3">Mois</th>
@@ -1339,23 +1348,23 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                         {forecast12.map((m) => (
                                             <tr key={m.month}>
                                                 <td className="py-1.5 pr-3 font-medium text-slate-600 dark:text-slate-300">{m.label}</td>
-                                                <td className="py-1.5 pr-3 text-right tabular-nums text-[#4a72c4]">{m.recurring > 0 ? `+${formatCurrency(m.recurring)}` : '—'}</td>
+                                                <td className="py-1.5 pr-3 text-right tabular-nums text-[#9A4A6B]">{m.recurring > 0 ? `+${formatCurrency(m.recurring)}` : '—'}</td>
                                                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-500">{formatCurrency(m.average)}</td>
-                                                <td className="py-1.5 text-right tabular-nums font-semibold text-[#2aada0]">{formatCurrency(m.total)}</td>
+                                                <td className="py-1.5 text-right tabular-nums font-semibold text-[#3B8A4B]">{formatCurrency(m.total)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
                                     <tfoot>
                                         <tr className="border-t-2 border-slate-200 dark:border-slate-700">
                                             <td className="py-2 pr-3 font-semibold text-slate-700 dark:text-slate-200">Total 12 mois</td>
-                                            <td className="py-2 pr-3 text-right tabular-nums text-[#4a72c4]">{formatCurrency(forecast12.reduce((s, m) => s + m.recurring, 0))}</td>
+                                            <td className="py-2 pr-3 text-right tabular-nums text-[#9A4A6B]">{formatCurrency(forecast12.reduce((s, m) => s + m.recurring, 0))}</td>
                                             <td className="py-2 pr-3 text-right tabular-nums text-slate-500">{formatCurrency(forecast12.reduce((s, m) => s + m.average, 0))}</td>
-                                            <td className="py-2 text-right tabular-nums font-semibold text-[#2aada0]">{formatCurrency(forecast12.reduce((s, m) => s + m.total, 0))}</td>
+                                            <td className="py-2 text-right tabular-nums font-semibold text-[#3B8A4B]">{formatCurrency(forecast12.reduce((s, m) => s + m.total, 0))}</td>
                                         </tr>
                                     </tfoot>
                                 </table>
                             </div>
-                            <p className="text-[10px] text-slate-400 mt-2 italic">
+                            <p className="text-sm text-slate-400 mt-2 italic">
                                 Récurrentes : projections depuis les templates actifs · Moyenne mobile : CA moyen des 6 derniers mois.
                             </p>
                         </div>
@@ -1384,14 +1393,14 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                 // Expected income: pending invoices due this month
                                 const pendingInvoices = [
                                     ...standaloneInvoices.filter(inv => {
-                                        if (inv.status !== 'Pending') return false;
+                                        if (!isUnpaidInvoice(inv) || inv.status === 'Draft') return false;
                                         const dueDate = inv.dueDate ? new Date(inv.dueDate) : new Date(inv.date);
                                         return dueDate.getMonth() === forecastDate.getMonth() &&
                                                dueDate.getFullYear() === forecastDate.getFullYear();
                                     }),
                                     ...projects.flatMap(p =>
                                         p.invoices.filter(inv => {
-                                        if (inv.status !== 'Pending') return false;
+                                        if (!isUnpaidInvoice(inv) || inv.status === 'Draft') return false;
                                         const dueDate = inv.dueDate ? new Date(inv.dueDate) : new Date(inv.date);
                                         return dueDate.getMonth() === forecastDate.getMonth() && 
                                                dueDate.getFullYear() === forecastDate.getFullYear();
@@ -1421,22 +1430,22 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                     {/* Current Balance */}
                                     <div className="flex flex-wrap border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
                                         <div className="flex-1 min-w-[120px] px-4 py-3">
-                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Solde actuel</p>
-                                            <p className={`text-xl font-semibold tabular-nums ${(totalPaid - totalExpenses) >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                            <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Solde actuel</p>
+                                            <p className={`text-xl font-semibold tabular-nums ${(totalPaid - totalExpenses) >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                                 {formatCurrency(totalPaid - totalExpenses, currency)}
                                             </p>
                                         </div>
                                         <div className="flex-1 min-w-[120px] px-4 py-3">
-                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">En attente</p>
+                                            <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">En attente</p>
                                             <p className="text-xl font-semibold tabular-nums text-slate-800 dark:text-white">
                                                 {formatCurrency(
-                                                    [...standaloneInvoices, ...projects.flatMap(p => p.invoices)].filter(i => i.status === 'Pending' || i.status === 'Draft').reduce((s, i) => s + invoiceEffectiveAmount(i), 0),
+                                                    [...standaloneInvoices, ...projects.flatMap(p => p.invoices)].filter(isUnpaidInvoice).reduce((s, i) => s + invoiceEffectiveAmount(i), 0),
                                                     currency)}
                                             </p>
                                         </div>
                                         <div className="flex-1 min-w-[120px] px-4 py-3">
-                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Prévision 6 mois</p>
-                                            <p className={`text-xl font-semibold tabular-nums ${months[5]?.balance >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                            <p className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-0.5">Prévision 6 mois</p>
+                                            <p className={`text-xl font-semibold tabular-nums ${months[5]?.balance >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                                 {formatCurrency(months[5]?.balance || 0, currency)}
                                             </p>
                                         </div>
@@ -1444,38 +1453,38 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
 
                                     {/* Chart */}
                                     <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-xl">
-                                        <h4 className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-4">Évolution sur 6 mois</h4>
+                                        <h4 className="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-4">Évolution sur 6 mois</h4>
                                         <div className="h-56 flex items-end gap-2">
                                             {months.map((m, idx) => (
                                                 <div key={idx} className="flex-1 flex flex-col items-center gap-2">
                                                     <div className="w-full flex flex-col items-center justify-end h-40 gap-1">
                                                         <div 
-                                                            className="w-3.5 bg-[#2aada0] rounded-t transition-all"
+                                                            className="w-3.5 bg-[#3B8A4B] rounded-t transition-all"
                                                             style={{ height: `${maxValue > 0 ? (m.income / maxValue) * 100 : 0}%`, minHeight: m.income > 0 ? '4px' : '0' }}
                                                             title={`Revenus: ${formatCurrency(m.income, currency)}`}
                                                         />
                                                         <div 
-                                                            className="w-3.5 bg-[#b05070] rounded-t transition-all"
+                                                            className="w-3.5 bg-[#D42A3C] rounded-t transition-all"
                                                             style={{ height: `${maxValue > 0 ? (m.expenses / maxValue) * 100 : 0}%`, minHeight: m.expenses > 0 ? '4px' : '0' }}
                                                             title={`Dépenses: ${formatCurrency(m.expenses, currency)}`}
                                                         />
                                                     </div>
-                                                    <div className="text-[10px] text-slate-400 text-center capitalize">
+                                                    <div className="text-sm text-slate-400 text-center capitalize">
                                                         {m.month.split(' ')[0].substring(0, 3)}
                                                     </div>
-                                                    <div className={`text-[11px] font-medium tabular-nums ${m.balance >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                                    <div className={`text-sm font-medium tabular-nums ${m.balance >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                                         {formatCurrency(m.balance, currency)}
                                                     </div>
                                                 </div>
                                             ))}
                                         </div>
-                                        <div className="flex items-center justify-center gap-6 mt-4 text-[11px] text-slate-400">
+                                        <div className="flex items-center justify-center gap-6 mt-4 text-sm text-slate-400">
                                             <div className="flex items-center gap-1.5">
-                                                <div className="w-2.5 h-2.5 bg-[#2aada0] rounded-sm" />
+                                                <div className="w-2.5 h-2.5 bg-[#3B8A4B] rounded-sm" />
                                                 Revenus attendus
                                             </div>
                                             <div className="flex items-center gap-1.5">
-                                                <div className="w-2.5 h-2.5 bg-[#b05070] rounded-sm" />
+                                                <div className="w-2.5 h-2.5 bg-[#D42A3C] rounded-sm" />
                                                 Dépenses estimées
                                             </div>
                                         </div>
@@ -1486,19 +1495,19 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                         <table className="w-full text-sm">
                                             <thead className="bg-slate-50 dark:bg-slate-800/50">
                                                 <tr>
-                                                    <th className="px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-widest text-slate-400">Mois</th>
-                                                    <th className="px-4 py-2.5 text-right text-[10px] font-semibold uppercase tracking-widest text-slate-400">Revenus</th>
-                                                    <th className="px-4 py-2.5 text-right text-[10px] font-semibold uppercase tracking-widest text-slate-400">Dépenses</th>
-                                                    <th className="px-4 py-2.5 text-right text-[10px] font-semibold uppercase tracking-widest text-slate-400">Solde</th>
+                                                    <th className="px-4 py-2.5 text-left text-sm font-semibold uppercase tracking-widest text-slate-400">Mois</th>
+                                                    <th className="px-4 py-2.5 text-right text-sm font-semibold uppercase tracking-widest text-slate-400">Revenus</th>
+                                                    <th className="px-4 py-2.5 text-right text-sm font-semibold uppercase tracking-widest text-slate-400">Dépenses</th>
+                                                    <th className="px-4 py-2.5 text-right text-sm font-semibold uppercase tracking-widest text-slate-400">Solde</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                                                 {months.map((m, idx) => (
                                                     <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                                                         <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-300 capitalize">{m.month}</td>
-                                                        <td className="px-4 py-2.5 text-right tabular-nums text-[#2aada0] font-medium">+{formatCurrency(m.income, currency)}</td>
-                                                        <td className="px-4 py-2.5 text-right tabular-nums text-[#b05070] font-medium">-{formatCurrency(m.expenses, currency)}</td>
-                                                        <td className={`px-4 py-2.5 text-right tabular-nums font-semibold ${m.balance >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                                        <td className="px-4 py-2.5 text-right tabular-nums text-[#3B8A4B] font-medium">+{formatCurrency(m.income, currency)}</td>
+                                                        <td className="px-4 py-2.5 text-right tabular-nums text-[#D42A3C] font-medium">-{formatCurrency(m.expenses, currency)}</td>
+                                                        <td className={`px-4 py-2.5 text-right tabular-nums font-semibold ${m.balance >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                                             {formatCurrency(m.balance, currency)}
                                                         </td>
                                                     </tr>
@@ -1516,7 +1525,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                 {activeTab === 'export' && (
                     <div className="p-5 space-y-5">
                         <div className="flex justify-between items-center">
-                            <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2">
+                            <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2">
                                 <FileSpreadsheet className="text-slate-400" size={16} />
                                 Export comptable
                             </h3>
@@ -1531,7 +1540,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                             <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-xl">
                                 <div className="mb-4">
                                     <h4 className="text-sm font-semibold text-slate-800 dark:text-white">CSV standard</h4>
-                                    <p className="text-xs text-slate-400 mt-0.5">Excel, Google Sheets</p>
+                                    <p className="text-sm text-slate-400 mt-0.5">Excel, Google Sheets</p>
                                 </div>
                                 <div className="space-y-2">
                                     <button 
@@ -1555,7 +1564,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                             <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-xl">
                                 <div className="mb-4">
                                     <h4 className="text-sm font-semibold text-slate-800 dark:text-white">Bexio</h4>
-                                    <p className="text-xs text-slate-400 mt-0.5">Import direct</p>
+                                    <p className="text-sm text-slate-400 mt-0.5">Import direct</p>
                                 </div>
                                 <button 
                                     onClick={() => {
@@ -1585,7 +1594,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                             <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-xl">
                                 <div className="mb-4">
                                     <h4 className="text-sm font-semibold text-slate-800 dark:text-white">Banana</h4>
-                                    <p className="text-xs text-slate-400 mt-0.5">Comptabilité Banana</p>
+                                    <p className="text-sm text-slate-400 mt-0.5">Comptabilité Banana</p>
                                 </div>
                                 <button 
                                     onClick={() => {
@@ -1614,7 +1623,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                             <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-xl">
                                 <div className="mb-4">
                                     <h4 className="text-sm font-semibold text-slate-800 dark:text-white">Crésus</h4>
-                                    <p className="text-xs text-slate-400 mt-0.5">Comptabilité Crésus</p>
+                                    <p className="text-sm text-slate-400 mt-0.5">Comptabilité Crésus</p>
                                 </div>
                                 <button 
                                     onClick={() => {
@@ -1643,7 +1652,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                         <div className="p-5 border border-slate-200 dark:border-slate-700 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                             <div>
                                 <h4 className="text-sm font-semibold text-slate-800 dark:text-white">Rapport comptable complet</h4>
-                                <p className="text-xs text-slate-400 mt-0.5">Compte de résultat + journaux</p>
+                                <p className="text-sm text-slate-400 mt-0.5">Compte de résultat + journaux</p>
                             </div>
                             <button 
                                 onClick={() => setShowAccountingModal(true)}
@@ -1658,12 +1667,12 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                 {/* ARCHIVES TAB - Factures annulées / archivées (CO art. 958f) */}
                 {activeTab === 'archives' && (
                     <>
-                        <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
-                            <h3 className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
+                        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                            <h3 className="text-sm font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
                                 <Archive className="text-slate-400" size={13} />
                                 Archives · {archivedInvoices.length}
                             </h3>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
+                            <p className="text-sm text-slate-400 mt-0.5">
                                 Conservées 10 ans (CO art. 958f) — exclues des KPIs.
                             </p>
                         </div>
@@ -1672,15 +1681,15 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-sm">
-                                    <thead className="sticky top-0 bg-white dark:bg-slate-900 text-slate-400 uppercase font-semibold tracking-widest text-[10px] border-b border-slate-100 dark:border-slate-800">
+                                    <thead className="sticky top-0 bg-white dark:bg-slate-900 text-slate-400 uppercase font-semibold tracking-widest text-sm border-b border-slate-100 dark:border-slate-800">
                                         <tr>
-                                            <th className="px-3 py-2">Numéro</th>
-                                            <th className="px-3 py-2">Client</th>
-                                            <th className="px-3 py-2">Date émission</th>
-                                            <th className="px-3 py-2">Annulée le</th>
-                                            <th className="px-3 py-2 text-right">Montant TTC</th>
-                                            <th className="px-3 py-2">Motif</th>
-                                            <th className="px-3 py-2 text-right">Action</th>
+                                            <th className="px-4 py-3">Numéro</th>
+                                            <th className="px-4 py-3">Client</th>
+                                            <th className="px-4 py-3">Date émission</th>
+                                            <th className="px-4 py-3">Annulée le</th>
+                                            <th className="px-4 py-3 text-right">Montant TTC</th>
+                                            <th className="px-4 py-3">Motif</th>
+                                            <th className="px-4 py-3 text-right">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
@@ -1688,26 +1697,26 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                             .sort((a, b) => (b.voidedAt || b.date).localeCompare(a.voidedAt || a.date))
                                             .map(inv => (
                                             <tr key={inv.id} className="opacity-70 hover:opacity-100 transition-opacity">
-                                                <td className="px-3 py-2 font-medium text-slate-600 dark:text-slate-300 line-through">
+                                                <td className="px-4 py-3 font-medium text-slate-600 dark:text-slate-300 line-through">
                                                     {inv.number}
                                                 </td>
-                                                <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
+                                                <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                                                     {invoiceRowClientLabel(inv)}
                                                 </td>
-                                                <td className="px-3 py-2 text-slate-500 text-[13px] tabular-nums">{new Date(inv.date).toLocaleDateString('fr-CH')}</td>
-                                                <td className="px-3 py-2 text-slate-500 text-[13px] tabular-nums">
+                                                <td className="px-4 py-3 text-slate-500 text-base tabular-nums">{new Date(inv.date).toLocaleDateString('fr-CH')}</td>
+                                                <td className="px-4 py-3 text-slate-500 text-base tabular-nums">
                                                     {inv.voidedAt ? new Date(inv.voidedAt).toLocaleDateString('fr-CH') : '—'}
                                                 </td>
-                                                <td className="px-3 py-2 text-right tabular-nums text-slate-500">
+                                                <td className="px-4 py-3 text-right tabular-nums text-slate-500">
                                                     {formatCurrency(invoiceEffectiveAmount(inv))} {inv.currency || currency}
                                                 </td>
-                                                <td className="px-3 py-2 text-xs text-slate-500 max-w-[220px] truncate" title={inv.voidReason || ''}>
+                                                <td className="px-4 py-3 text-sm text-slate-500 max-w-[220px] truncate" title={inv.voidReason || ''}>
                                                     {inv.voidReason || <span className="italic">—</span>}
                                                 </td>
-                                                <td className="px-3 py-2 text-right">
+                                                <td className="px-4 py-3 text-right">
                                                     <button
                                                         onClick={(e) => handleRestore(e, inv, inv.project)}
-                                                        className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#2aada0] rounded-md transition-colors"
+                                                        className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#3B8A4B] rounded-md transition-colors"
                                                         title="Restaurer la facture"
                                                     >
                                                         <RotateCcw size={14} />
@@ -1742,7 +1751,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                         className={`pb-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
                                             accountingView === id
                                                 ? 'border-slate-900 dark:border-slate-100 text-slate-900 dark:text-white'
-                                                : 'border-transparent text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                                                : 'border-transparent text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white'
                                         }`}
                                     >
                                         {label}
@@ -1796,18 +1805,18 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                     {/* Quick Summary — Linear strip */}
                                     <div className="flex flex-wrap border border-slate-200 rounded-xl overflow-hidden divide-x divide-slate-200 mb-8 avoid-break" style={{ pageBreakInside: 'avoid' }}>
                                         <div className="flex-1 min-w-[120px] px-4 py-3">
-                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5 flex items-center gap-1"><TrendingUp size={10} className="text-[#4a72c4]" /> Produits</p>
-                                            <p className="text-lg font-semibold tabular-nums text-[#4a72c4]">{formatCurrency(totalRevenue)}</p>
+                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5 flex items-center gap-1"><TrendingUp size={10} className="text-[#9A4A6B]" /> Produits</p>
+                                            <p className="text-lg font-semibold tabular-nums text-[#9A4A6B]">{formatCurrency(totalRevenue)}</p>
                                             <p className="text-[10px] text-slate-400">{currency} TTC</p>
                                         </div>
                                         <div className="flex-1 min-w-[120px] px-4 py-3">
-                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5 flex items-center gap-1"><Receipt size={10} className="text-[#b05070]" /> Charges</p>
-                                            <p className="text-lg font-semibold tabular-nums text-[#b05070]">{formatCurrency(totalExpenses)}</p>
+                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5 flex items-center gap-1"><Receipt size={10} className="text-[#D42A3C]" /> Charges</p>
+                                            <p className="text-lg font-semibold tabular-nums text-[#D42A3C]">{formatCurrency(totalExpenses)}</p>
                                             <p className="text-[10px] text-slate-400">{currency}</p>
                                         </div>
                                         <div className="flex-1 min-w-[120px] px-4 py-3">
-                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5 flex items-center gap-1"><PiggyBank size={10} className={netProfit >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'} /> Résultat</p>
-                                            <p className={`text-lg font-semibold tabular-nums ${netProfit >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5 flex items-center gap-1"><PiggyBank size={10} className={netProfit >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'} /> Résultat</p>
+                                            <p className={`text-lg font-semibold tabular-nums ${netProfit >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                                 {netProfit >= 0 ? '+' : ''}{formatCurrency(netProfit)}
                                             </p>
                                             <p className="text-[10px] text-slate-400">{currency} net</p>
@@ -1835,7 +1844,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                             </div>
                                             <div className="flex justify-between items-center px-4 py-3 border-t-2 border-slate-200">
                                                 <span className="text-sm font-semibold text-slate-800">Total produits TTC</span>
-                                                <span className="tabular-nums font-semibold text-[#4a72c4]">{formatCurrency(totalRevenue)} {currency}</span>
+                                                <span className="tabular-nums font-semibold text-[#9A4A6B]">{formatCurrency(totalRevenue)} {currency}</span>
                                             </div>
                                         </div>
 
@@ -1862,7 +1871,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                                 <td className="px-4 py-2.5 text-slate-600">{new Date(inv.date).toLocaleDateString('fr-CH')}</td>
                                                                 <td className="px-4 py-2.5 font-medium text-slate-900">{invoiceRowClientLabel(inv)}</td>
                                                                 <td className="px-4 py-2.5 text-slate-600">{inv.number}</td>
-                                                                <td className="px-4 py-2.5 text-right tabular-nums font-medium text-[#2aada0]">{formatCurrency(invoiceEffectiveAmount(inv))}</td>
+                                                                <td className="px-4 py-2.5 text-right tabular-nums font-medium text-[#3B8A4B]">{formatCurrency(invoiceEffectiveAmount(inv))}</td>
                                                             </tr>
                                                         ))}
                                                     </tbody>
@@ -1887,7 +1896,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                             ))}
                                             <div className="flex justify-between items-center px-4 py-3 border-t-2 border-slate-200">
                                                 <span className="text-sm font-semibold text-slate-800">Total charges</span>
-                                                <span className="tabular-nums font-semibold text-[#b05070]">{formatCurrency(totalExpenses)} {currency}</span>
+                                                <span className="tabular-nums font-semibold text-[#D42A3C]">{formatCurrency(totalExpenses)} {currency}</span>
                                             </div>
                                         </div>
 
@@ -1914,7 +1923,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                                 <td className="px-4 py-2.5 text-slate-600">{new Date(exp.date).toLocaleDateString('fr-CH')}</td>
                                                                 <td className="px-4 py-2.5 font-medium text-slate-900">{exp.supplier}</td>
                                                                 <td className="px-4 py-2.5 text-slate-600">{exp.category}</td>
-                                                                <td className="px-4 py-2.5 text-right tabular-nums font-medium text-[#b05070]">{formatCurrency(exp.amount)}</td>
+                                                                <td className="px-4 py-2.5 text-right tabular-nums font-medium text-[#D42A3C]">{formatCurrency(exp.amount)}</td>
                                                             </tr>
                                                         ))}
                                                     </tbody>
@@ -1931,14 +1940,14 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                 <p className="text-[11px] text-slate-400 mt-0.5">{netProfit >= 0 ? 'Bénéfice net' : 'Perte'}</p>
                                             </div>
                                             <div className="text-center">
-                                                <p className={`text-3xl tabular-nums font-semibold tracking-tight ${netProfit >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                                <p className={`text-3xl tabular-nums font-semibold tracking-tight ${netProfit >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                                     {netProfit >= 0 ? '+' : ''}{formatCurrency(netProfit)}
                                                 </p>
                                                 <p className="text-[11px] text-slate-400 mt-0.5">{currency}</p>
                                             </div>
                                             <div className="text-center sm:text-right">
                                                 <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Marge</span>
-                                                <p className={`tabular-nums font-semibold text-lg mt-0.5 ${netProfit >= 0 ? 'text-[#2aada0]' : 'text-[#b05070]'}`}>
+                                                <p className={`tabular-nums font-semibold text-lg mt-0.5 ${netProfit >= 0 ? 'text-[#3B8A4B]' : 'text-[#D42A3C]'}`}>
                                                     {totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : 0}%
                                                 </p>
                                             </div>
@@ -1999,7 +2008,7 @@ const FinanceDashboardInner: React.FC<FinanceDashboardProps> = ({
                                                 <td className="px-3 py-2.5 text-slate-600">{new Date(exp.date).toLocaleDateString('fr-CH')}</td>
                                                 <td className="px-3 py-2.5 font-medium text-slate-900">{exp.supplier}</td>
                                                 <td className="px-3 py-2.5 text-slate-600">{exp.category}</td>
-                                                <td className="px-3 py-2.5 text-right tabular-nums font-medium text-[#b05070]">{formatCurrency(exp.amount)}</td>
+                                                <td className="px-3 py-2.5 text-right tabular-nums font-medium text-[#D42A3C]">{formatCurrency(exp.amount)}</td>
                                             </tr>
                                         ))}
                                     </tbody>

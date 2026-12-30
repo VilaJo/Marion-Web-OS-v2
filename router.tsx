@@ -2,7 +2,8 @@
  * Eonora Tech OS - Router Configuration
  * 
  * Route structure:
- *   /                    → Dashboard (main view)
+ *   /                    → Ma journée (accueil)
+ *   /clients             → Clients
  *   /client/:id          → Client detail view
  *   /client/:id/invoice  → Invoice builder for a client
  *   /finances            → Finance dashboard
@@ -14,7 +15,7 @@
  */
 
 import React, { Suspense } from 'react';
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 import { SplashScreen } from './components/SplashScreen';
 import { ErrorBoundary, RouteErrorFallback } from './components/ErrorBoundary';
 
@@ -29,7 +30,8 @@ const EmailPage = React.lazy(() => import('./pages/EmailPage'));
 const PortalPublicPage = React.lazy(() => import('./pages/PortalPublicPage'));
 const ProspectingPage = React.lazy(() => import('./pages/ProspectingPage'));
 const PromptLibraryPage = React.lazy(() => import('./pages/PromptLibraryPage'));
-const MarketWatchPage = React.lazy(() => import('./pages/MarketWatchPage'));
+const PantryPage = React.lazy(() => import('./pages/PantryPage'));
+const TrashPage = React.lazy(() => import('./pages/TrashPage'));
 const TodayPage = React.lazy(() => import('./pages/TodayPage'));
 // Marion 2030 Atelier Edition (v2.6.0)
 const WpStudioPage = React.lazy(() => import('./pages/WpStudioPage'));
@@ -65,20 +67,21 @@ const router = createBrowserRouter([
                 index: true,
                 errorElement: <RouteErrorFallback />,
                 element: (
-                    <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement du tableau de bord..." />}>
-                        <Dashboard />
-                    </Suspense>
-                ),
-            },
-            {
-                path: 'today',
-                errorElement: <RouteErrorFallback />,
-                element: (
                     <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement de ta journée..." />}>
                         <TodayPage />
                     </Suspense>
                 ),
             },
+            {
+                path: 'clients',
+                errorElement: <RouteErrorFallback />,
+                element: (
+                    <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement des clients..." />}>
+                        <Dashboard />
+                    </Suspense>
+                ),
+            },
+            { path: 'today', element: <Navigate to="/" replace /> },
             {
                 path: 'client/:id/invoice',
                 errorElement: <RouteErrorFallback />,
@@ -143,14 +146,24 @@ const router = createBrowserRouter([
                 ),
             },
             {
-                path: 'market-watch',
+                path: 'garde-manger',
                 errorElement: <RouteErrorFallback />,
                 element: (
-                    <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement de la veille marché..." />}>
-                        <MarketWatchPage />
+                    <Suspense fallback={<SplashScreen visible={true} loadingText="On ouvre le garde-manger..." />}>
+                        <PantryPage />
                     </Suspense>
                 ),
             },
+            {
+                path: 'corbeille',
+                errorElement: <RouteErrorFallback />,
+                element: (
+                    <Suspense fallback={<SplashScreen visible={true} loadingText="Chargement de la corbeille..." />}>
+                        <TrashPage />
+                    </Suspense>
+                ),
+            },
+            { path: 'market-watch', element: <Navigate to="/garde-manger" replace /> },
             // ───────── Marion 2030 Atelier Edition (v2.6.0) ─────────
             {
                 path: 'wp-studio',

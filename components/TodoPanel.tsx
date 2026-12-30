@@ -9,6 +9,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Clock, Mic, Pencil, Trash2, Check, X, ListTodo } from 'lucide-react';
 import { useTodoStore, TodoCategory, DailyTodo, TODO_CATEGORIES } from '../stores/useTodoStore';
 import { useProjectStore } from '../stores';
+import { trashCopy } from '../services/trash';
 import { TODO_CATEGORY_COLORS } from '../utils/todoCalendarSync';
 
 interface TodoPanelProps {
@@ -266,7 +267,7 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({ onAddReminder, onAddCalend
                     <button
                         type="button"
                         onClick={() => addTodoFromText(newTodo, newTodoCategory)}
-                        className="px-3 py-1.5 rounded-md text-[11px] font-semibold bg-[#7C9A7E] text-white hover:bg-[#647D66] transition-colors shrink-0"
+                        className="px-3 py-1.5 rounded-md text-[11px] font-semibold bg-[#A05C08] text-white hover:bg-[#844A0A] transition-colors shrink-0"
                     >
                         Ajouter
                     </button>
@@ -275,8 +276,8 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({ onAddReminder, onAddCalend
                         onClick={handleVoiceCapture}
                         className={`p-2 rounded-md border transition-colors shrink-0 ${
                             isListening
-                                ? 'border-[#b05070] bg-[#b05070]/10 text-[#b05070]'
-                                : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-[#b05070]'
+                                ? 'border-[#D42A3C] bg-[#D42A3C]/10 text-[#D42A3C]'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-[#D42A3C]'
                         }`}
                         title="Dicter un rappel"
                     >
@@ -320,7 +321,7 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({ onAddReminder, onAddCalend
                                     type="checkbox"
                                     checked={todo.done}
                                     onChange={() => toggleTodo(todo.id)}
-                                    className="mt-1 w-4 h-4 rounded border-slate-300 text-[#7C9A7E] focus:ring-[#7C9A7E] shrink-0"
+                                    className="mt-1 w-4 h-4 rounded border-slate-300 text-[#A05C08] focus:ring-[#A05C08] shrink-0"
                                 />
                                 <div className="flex-1 min-w-0">
                                     {editingId === todo.id ? (
@@ -334,7 +335,7 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({ onAddReminder, onAddCalend
                                                     if (e.key === 'Enter') saveEdit(todo.id);
                                                     if (e.key === 'Escape') setEditingId(null);
                                                 }}
-                                                className="w-full text-sm rounded-md px-2 py-1 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-100 outline-none focus:ring-1 focus:ring-[#7C9A7E]"
+                                                className="w-full text-sm rounded-md px-2 py-1 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-100 outline-none focus:ring-1 focus:ring-[#A05C08]"
                                             />
                                             <div className="flex items-center gap-1.5 flex-wrap">
                                                 {CATEGORIES.map((cat) => (
@@ -366,7 +367,7 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({ onAddReminder, onAddCalend
                                                 <button
                                                     type="button"
                                                     onClick={() => saveEdit(todo.id)}
-                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-[#7C9A7E] text-white"
+                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-[#A05C08] text-white"
                                                 >
                                                     <Check size={12} /> Enregistrer
                                                 </button>
@@ -417,8 +418,8 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({ onAddReminder, onAddCalend
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => removeTodo(todo.id)}
-                                            className="p-1.5 rounded-md text-slate-400 hover:text-[#b05070] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                            onClick={() => { void trashCopy('tache', todo.text, todo); removeTodo(todo.id); }}
+                                            className="p-1.5 rounded-md text-slate-400 hover:text-[#D42A3C] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                                             title="Supprimer"
                                         >
                                             <Trash2 size={14} />

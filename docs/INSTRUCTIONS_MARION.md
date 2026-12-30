@@ -30,7 +30,7 @@ Le menu du haut (header) a été allégé. Deux zones :
 **Menu "Avancé ···"** (un seul bouton, à droite du header ; sur mobile : section « Avancé » repliée dans le menu ☰) — pour les outils que tu utilises ponctuellement :
 
 - Atelier : Atelier Refonte WP, Recettes WP → React, Catalog Marion, Stack Picker, Mes compétences, Audit Prospect WP
-- Veille Marché, Prospection, Bibliothèque de Prompts
+- Garde-manger (gazette du matin et trouvailles), Prospection, Bibliothèque de Prompts
 - Notes rapides, Atelier Média, Mode Focus, Objectifs & KPIs
 - Briefing du jour, Guide & Aide
 

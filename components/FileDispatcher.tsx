@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { Bot, Check, Edit2, Folder, X, FileText, Image as ImageIcon, ChevronRight, Loader2, ArrowRight, UploadCloud, Eye, CheckCircle2 } from 'lucide-react';
 
@@ -110,7 +111,7 @@ export const FileDispatcher: React.FC<FileDispatcherProps> = ({ files: initialFi
         formData.append('file', item.file);
 
         try {
-            const res = await fetch('/api/v1/files/dispatch', {
+            const res = await apiFetch('/api/v1/files/dispatch', {
                 method: 'POST',
                 body: formData
             });
@@ -157,7 +158,7 @@ export const FileDispatcher: React.FC<FileDispatcherProps> = ({ files: initialFi
         setQueue(prev => prev.map(f => f.id === id ? { ...f, status: 'completed' } : f));
 
         try {
-            await fetch('/api/v1/files/move', {
+            await apiFetch('/api/v1/files/move', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -202,14 +203,14 @@ export const FileDispatcher: React.FC<FileDispatcherProps> = ({ files: initialFi
     const progress = (completedCount / queue.length) * 100;
 
     return (
-        <div className="fixed inset-0 z-[300] bg-[#0f172a]/95 backdrop-blur-xl flex items-center justify-center p-6 animate-in fade-in duration-300">
-            <div className="w-full max-w-[1600px] h-[90vh] bg-white dark:bg-[#1e293b] rounded-[32px] shadow-2xl overflow-hidden flex flex-col border border-white/10 relative">
+        <div className="fixed inset-0 z-[300] bg-[#4A1520]/95 backdrop-blur-xl flex items-center justify-center p-6 animate-in fade-in duration-300">
+            <div className="w-full max-w-[1600px] h-[90vh] bg-white dark:bg-[#572833] rounded-[32px] shadow-2xl overflow-hidden flex flex-col border border-white/10 relative">
                 
                 {/* GLOBAL PROGRESS BAR */}
                 <div className="absolute top-0 left-0 h-1.5 bg-brand-orange transition-all duration-500 z-50 shadow-[0_0_10px_rgba(255,126,95,0.5)]" style={{ width: `${progress}%` }}></div>
 
                 {/* HEADER */}
-                <div className="h-16 border-b border-slate-200 dark:border-slate-700/50 flex items-center justify-between px-8 bg-slate-50/50 dark:bg-[#0f172a]/50">
+                <div className="h-16 border-b border-slate-200 dark:border-slate-700/50 flex items-center justify-between px-8 bg-slate-50/50 dark:bg-[#4A1520]/50">
                     <div className="flex items-center gap-3">
                         <UploadCloud className="text-brand-orange" size={24} />
                         <h2 className="font-serif text-xl font-bold text-slate-800 dark:text-white">Salle de Tri Franck</h2>
@@ -226,7 +227,7 @@ export const FileDispatcher: React.FC<FileDispatcherProps> = ({ files: initialFi
                 <div className="flex-1 flex overflow-hidden">
                     
                     {/* COL 1: FILE LIST (Source) */}
-                    <div className="w-64 bg-slate-50 dark:bg-[#0f172a]/30 border-r border-slate-200 dark:border-slate-700/50 flex flex-col">
+                    <div className="w-64 bg-slate-50 dark:bg-[#4A1520]/30 border-r border-slate-200 dark:border-slate-700/50 flex flex-col">
                         <div className="flex-1 overflow-y-auto p-3 space-y-2">
                             {queue.map(item => (
                                 <div 
@@ -260,7 +261,7 @@ export const FileDispatcher: React.FC<FileDispatcherProps> = ({ files: initialFi
                     </div>
 
                     {/* COL 2: CENTRAL PREVIEW (Visual) */}
-                    <div className="flex-1 bg-slate-100 dark:bg-[#0f172a] relative overflow-hidden flex flex-col">
+                    <div className="flex-1 bg-slate-100 dark:bg-[#4A1520] relative overflow-hidden flex flex-col">
                         <div className="absolute inset-0 opacity-5 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none"></div>
                         
                         <div className="relative z-10 w-full h-full p-8 flex items-center justify-center">
@@ -305,8 +306,8 @@ export const FileDispatcher: React.FC<FileDispatcherProps> = ({ files: initialFi
                     </div>
 
                     {/* COL 3: INTELLIGENCE FEED (Action) */}
-                    <div ref={cardsRef} className="w-[450px] bg-white dark:bg-[#1e293b] border-l border-slate-200 dark:border-slate-700 overflow-y-auto p-6 space-y-6 scroll-smooth">
-                        <div className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 sticky top-0 bg-white dark:bg-[#1e293b] py-2 z-10">
+                    <div ref={cardsRef} className="w-[450px] bg-white dark:bg-[#572833] border-l border-slate-200 dark:border-slate-700 overflow-y-auto p-6 space-y-6 scroll-smooth">
+                        <div className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 sticky top-0 bg-white dark:bg-[#572833] py-2 z-10">
                             Analyses & Actions
                         </div>
 

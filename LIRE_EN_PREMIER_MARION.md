@@ -1,31 +1,26 @@
-# LIRE EN PREMIER — Eonora Tech OS v2.13.26
+# LIRE EN PREMIER — La chochonade v2.18.0
 
 Fiche courte pour Marion. Version détaillée : `docs/INSTRUCTIONS_MARION.md`
 
 ---
 
+### Installer ou mettre à jour
+Ouvre le fichier **.dmg** envoyé par Johan et suis « LIRE EN PREMIER.txt ».
+
 ### Lancer
-Double-clic **Eonora Tech OS** (Bureau ou Applications). Pas de Terminal.
+Double-clic sur **La chochonade** (Bureau ou Applications).
 
 ### Arrêter
-Double-clic **`STOPPER_EONORA.command`**
-
-### Mettre à jour (important)
-1. Double-clic **`METTRE_A_JOUR.command`** dans le dossier que l’app utilise vraiment
-2. Vérifier que le script annonce **v2.13.26**
-3. Relancer **Eonora Tech OS**
-4. Navigateur : **Cmd + Shift + R**
-
-Tu dois voir WhatsNew **2.13.26**. Thème clair pop (stickers, Fredoka). Nuit inchangé. Bouton Clair | Nuit en haut à droite.
+Clique sur La chochonade dans le Dock, puis **Cmd + Q**.
 
 ### Écran blanc
-**`REPARER_INTERFACE.command`** → relancer → **Cmd + Shift + R**
+**Cmd + Q**, rouvre l'app, puis **Cmd + Shift + R** dans le navigateur.
 
 ### Mot de passe oublié
-**`REINITIALISER_MOT_DE_PASSE.command`**
+Écran de connexion → **Mot de passe oublié ?**
 
 ### Franck (texte)
-Paramètres → **IA** → clé Gemini → mode **Cloud**
+Au premier lancement, choisis le cerveau de Franck (Claude, ChatGPT ou Gemini) et colle ta clé. Pour en changer : Paramètres → **IA & Assistant**
 
 ### Franck (vocal)
 Autoriser le micro → parler **1–2 s** clairement
@@ -34,5 +29,5 @@ Autoriser le micro → parler **1–2 s** clairement
 Bureau → dossier **`Eonora Tech OS Database`** (ne pas supprimer)
 
 ### Bug
-Envoyer à Johan : **capture d’écran** + fichier **`.marion.log`**  
+Envoyer à Johan : **capture d’écran** + le dossier **logs** de `~/Library/Application Support/Eonora Tech OS`  
 (ne jamais envoyer `.env` / `MARION-env.local`)

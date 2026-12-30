@@ -48,6 +48,91 @@ class TestProjectsSave:
         assert resp.status_code == 404
 
 
+class TestSaveNeverErasesData:
+    """A save must not drop what the app did not load or cannot decrypt."""
+
+    LOGIN = [{'id': '1', 'service': 'wp', 'username': 'u', 'password': 'fake'}]
+
+    @pytest.fixture
+    def store(self, tmp_path, monkeypatch):
+        import base64
+        import api.shared as shared
+        auth = tmp_path / 'auth.json'
+        monkeypatch.setattr(shared, 'AUTH_FILE', auth)
+
+        def use_password(pwd, salt):
+            auth.write_text(json.dumps({'salt': base64.b64encode(salt).decode()}))
+            monkeypatch.setattr(shared, 'current_password', pwd)
+
+        use_password('first-pass', b'a' * 16)
+        shared.use_password = use_password
+        yield shared
+        del shared.use_password
+
+    def raw(self, path):
+        return json.loads((path / '.99_Admin' / 'project.json').read_text())
+
+    def test_links_survive_scan_then_save(self, client, auth_headers):
+        client.post('/api/v1/files/create', headers=auth_headers,
+                    json={'clientName': 'Links Demo', 'status': 'En cours'})
+        pid = '1. En cours/Links Demo'
+        links = {'figma': 'https://figma.com/x'}
+        client.post('/api/v1/projects/save', headers=auth_headers, json={'id': pid, 'links': links})
+
+        def scan():
+            projects = client.get('/api/v1/projects/scan', headers=auth_headers).get_json()['projects']
+            return next(p for p in projects if p['id'] == pid)
+
+        assert scan()['links'] == links
+        client.post('/api/v1/projects/save', headers=auth_headers, json=scan())
+        assert scan()['links'] == links
+
+    def test_absent_links_kept_but_empty_links_clear(self, store, tmp_path):
+        store.save_project_data_file(tmp_path, {'links': {'figma': 'x'}, 'privateNotes': 'note'})
+        store.save_project_data_file(tmp_path, {'tasks': []})
+        loaded = store.load_project_data(tmp_path)
+        assert loaded['links'] == {'figma': 'x'} and loaded['privateNotes'] == 'note'
+        store.save_project_data_file(tmp_path, {'links': {}})
+        assert store.load_project_data(tmp_path)['links'] == {}
+
+    def test_locked_credentials_survive_saves_after_password_reset(self, store, tmp_path):
+        store.save_project_data_file(tmp_path, {'credentials': self.LOGIN})
+        blob = self.raw(tmp_path)['_encrypted_credentials']
+
+        store.use_password('second-pass', b'b' * 16)
+        locked = store.load_project_data(tmp_path)
+        assert locked['credentials'] == [] and locked['credentialsLocked'] is True
+        store.save_project_data_file(tmp_path, locked)
+        assert self.raw(tmp_path)['_encrypted_credentials'] == blob
+
+        # New logins can still be added; the old ones stay stored beside them.
+        new = [{**self.LOGIN[0], 'password': 'new'}]
+        store.save_project_data_file(tmp_path, {'credentials': new})
+        store.save_project_data_file(tmp_path, store.load_project_data(tmp_path))
+        assert self.raw(tmp_path)['_locked_credentials'] == [blob]
+        assert store.load_project_data(tmp_path)['credentials'] == new
+
+    def test_old_password_unlocks_again(self, store, tmp_path):
+        store.save_project_data_file(tmp_path, {'credentials': self.LOGIN})
+        store.use_password('second-pass', b'b' * 16)
+        store.save_project_data_file(tmp_path, store.load_project_data(tmp_path))
+        store.use_password('first-pass', b'a' * 16)
+        loaded = store.load_project_data(tmp_path)
+        assert loaded['credentials'] == self.LOGIN and not loaded.get('credentialsLocked')
+
+    def test_deleting_all_credentials_still_works(self, store, tmp_path):
+        store.save_project_data_file(tmp_path, {'credentials': self.LOGIN})
+        store.save_project_data_file(tmp_path, {'credentials': []})
+        assert store.load_project_data(tmp_path)['credentials'] == []
+
+    def test_unreadable_project_file_is_set_aside(self, store, tmp_path):
+        admin = tmp_path / '.99_Admin'
+        admin.mkdir()
+        (admin / 'project.json').write_text('{broken')
+        store.save_project_data_file(tmp_path, {'tasks': []})
+        assert [p.read_text() for p in admin.glob('project.unreadable-*.json')] == ['{broken']
+
+
 class TestProjectsMove:
     """Tests for /api/v1/projects/move"""
 

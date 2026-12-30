@@ -28,7 +28,7 @@ export const ClientPage: React.FC = () => {
     // If project not found and projects are loaded, redirect to dashboard
     useEffect(() => {
         if (!project && projects.length > 0 && decodedId) {
-            navigate('/', { replace: true });
+            navigate('/clients', { replace: true });
         }
     }, [project, projects.length, decodedId, navigate]);
 
@@ -40,7 +40,7 @@ export const ClientPage: React.FC = () => {
         <Suspense fallback={<SplashScreen visible={true} loadingText={`Ouverture de ${project.clientName}...`} />}>
             <ClientView
                 project={project}
-                onBack={() => navigate('/')}
+                onBack={() => navigate('/clients')}
                 onUpdateProject={(updated, oldId) => {
                     saveProjectMutation.mutate({ project: updated, oldId }, {
                         onError: () => addNotification('Erreur Sauvegarde', "Les modifications n'ont pas été enregistrées.", 'error'),
@@ -48,8 +48,11 @@ export const ClientPage: React.FC = () => {
                 }}
                 onNotify={addNotification}
                 onDelete={(projectId) => {
-                    deleteProjectMutation.mutate(projectId);
-                    navigate('/');
+                    deleteProjectMutation.mutate(projectId, {
+                        onSuccess: () => addNotification('À la corbeille', `Le dossier ${project.clientName} peut être restauré depuis Plus > Corbeille.`, 'info', '/corbeille'),
+                        onError: (e) => addNotification('Rien n\'a été supprimé', e.message, 'error'),
+                    });
+                    navigate('/clients');
                 }}
                 currentTheme={theme}
             />

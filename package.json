@@ -1,12 +1,14 @@
 {
   "name": "Eonora-Tech-OS",
   "private": true,
-  "version": "2.13.26",
+  "version": "2.18.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/write-build-stamp.mjs",
     "preview": "vite preview",
+    "icons": "bun scripts/brand-icons.tsx",
+    "test:cuisine": "bun test ./cuisine/tests",
     "test": "vitest run",
     "test:watch": "vitest",
     "storybook": "storybook dev -p 6006",

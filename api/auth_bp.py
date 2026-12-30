@@ -4,6 +4,7 @@ Handles: setup, login, logout, check, reset
 """
 
 import json
+import time
 import base64
 from flask import Blueprint, request, jsonify
 
@@ -24,7 +25,7 @@ from api.shared import (
     AUTH_FILE, OAUTH_TOKENS_ENC, OAUTH_TOKENS_JSON, DESKTOP_PATH,
     oauth_tokens,
     get_current_password, set_current_password,
-    error_response,
+    error_response, is_local_request,
 )
 
 cfg = get_current_config()
@@ -53,7 +54,16 @@ def _read_auth_data():
 
 
 def _clear_auth_files():
-    """Remove password + OAuth token files (clients data untouched)."""
+    """Remove password + OAuth token files (clients data untouched).
+
+    The password file is set aside, not deleted: it holds the salt without which
+    credentials saved under the old password could never be decrypted again.
+    """
+    try:
+        if AUTH_FILE.exists():
+            AUTH_FILE.rename(AUTH_FILE.with_name(f".marion_auth.previous-{time.time_ns()}.json"))
+    except OSError as exc:
+        logger.warning('could not set aside %s: %s', AUTH_FILE, exc)
     for path in (AUTH_FILE, OAUTH_TOKENS_ENC, OAUTH_TOKENS_JSON):
         try:
             if path.exists():
@@ -276,6 +286,10 @@ def auth_reset():
     """Reset authentication - DELETE encrypted data and DB sessions."""
     from database.db import delete_user_sessions
     from database.db import delete_oauth_token as _db_delete_oauth
+
+    if not is_local_request():
+        logger.warning('auth reset refused: not a local request')
+        return jsonify({"error": "Réinitialisation possible uniquement sur le Mac de Marion."}), 403
 
     data = request.get_json(silent=True) or {}
     confirm = data.get('confirm', '') or ''

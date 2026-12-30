@@ -1,5 +1,18 @@
 import React, { useState, useEffect } from 'react';
+import { Bun } from './chausson/art';
+import { Wordmark } from './chausson/Logo';
 import { Lock, Eye, EyeOff, Sparkles, AlertCircle, Loader2, AlertTriangle, Trash2, Shield } from 'lucide-react';
+
+// fetch() lève un TypeError quand le serveur local ne tourne plus.
+const APP_STOPPED = "L'app est arrêtée. Ferme cet onglet, puis rouvre Eonora Tech OS. Ton mot de passe n'est pas en cause.";
+
+/** Ils arrivent en sautant, et ferment les yeux pendant qu'on tape le mot de passe. */
+const LoginDuo: React.FC<{ shy: boolean }> = ({ shy }) => (
+    <div className="flex w-72">
+        <Bun hat="toque" slippers="var(--slip)" shy={shy} className="w-1/2 chausson-pose" />
+        <Bun hat="pomme" slippers="var(--slip2)" shy={shy} className="w-1/2 chausson-pose" style={{ animationDelay: '.18s' }} />
+    </div>
+);
 
 interface LoginScreenProps {
     onAuthenticated: (token: string) => void;
@@ -66,7 +79,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
             }
         } catch (err) {
             console.error('Auth check failed:', err);
-            setError('Impossible de joindre Marion. Lance LANCER_EONORA.command puis rafraîchis la page (Cmd+R).');
+            setError(APP_STOPPED);
             setIsConfigured(null);
         } finally {
             setIsCheckingAuth(false);
@@ -119,7 +132,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
             sessionStorage.setItem('marion_token', token);
             onAuthenticated(token);
         } catch (err: any) {
-            setError(err.message || 'Erreur de connexion');
+            setError(err instanceof TypeError ? APP_STOPPED : err.message || 'Erreur de connexion');
         } finally {
             setIsLoading(false);
         }
@@ -160,7 +173,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
             sessionStorage.setItem('marion_token', token);
             onAuthenticated(token);
         } catch (err: any) {
-            setError(err.message || 'Erreur de connexion');
+            setError(err instanceof TypeError ? APP_STOPPED : err.message || 'Erreur de connexion');
         } finally {
             setIsLoading(false);
         }
@@ -168,7 +181,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
 
     const handleResetAuth = async () => {
         if (resetConfirmText !== 'RESET') {
-            setError('Tapez RESET pour confirmer');
+            setError('Tape RESET pour confirmer');
             return;
         }
 
@@ -198,33 +211,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
             setError('');
             window.location.reload();
         } catch (err: any) {
-            setError(err.message || 'Erreur de réinitialisation');
+            setError(err instanceof TypeError ? APP_STOPPED : err.message || 'Erreur de réinitialisation');
         } finally {
             setIsResetting(false);
         }
     };
 
-    // Marion Logo Component - Uses the original logo
-    const MarionLogo = ({ size = 80 }: { size?: number }) => (
-        <div className="relative">
-            <img 
-                src="/logo-eonora-mark.png" 
-                alt="Eonora Tech OS" 
-                className="drop-shadow-xl"
-                style={{ width: size, height: size, objectFit: 'contain' }}
-            />
-        </div>
-    );
-
     // Loading state while checking auth
     if (isCheckingAuth) {
         return (
-            <div className="min-h-screen bg-transparent dark:from-transparent dark:via-transparent dark:to-transparent flex items-center justify-center relative z-10">
+            <div className="chausson-login min-h-screen flex items-center justify-center relative z-10">
                 <div className="flex flex-col items-center gap-6">
-                    <MarionLogo size={100} />
+                    <Bun hat="toque" slippers="var(--slip)" className="w-44" />
                     <div className="flex items-center gap-3">
-                        <Loader2 className="w-5 h-5 text-[#7C9A7E] animate-spin" />
-                        <p className="text-slate-500 dark:text-slate-400" style={{ fontFamily: 'Raleway, sans-serif' }}>
+                        <Loader2 className="w-5 h-5 text-[#A05C08] animate-spin" />
+                        <p className="text-slate-500 dark:text-slate-400">
                             Chargement...
                         </p>
                     </div>
@@ -235,15 +236,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
 
     if (isConfigured === null) {
         return (
-            <div className="min-h-screen bg-transparent flex items-center justify-center p-4">
+            <div className="chausson-login min-h-screen flex items-center justify-center p-4">
                 <div className="max-w-md w-full bg-white/80 rounded-3xl p-8 text-center shadow-xl">
                     <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-                    <h1 className="text-xl font-semibold text-slate-800 mb-2">Marion ne répond pas</h1>
+                    <h1 className="text-xl font-semibold text-slate-800 mb-2">L'app ne répond pas</h1>
                     <p className="text-slate-600 text-sm mb-6">{error}</p>
                     <button
                         type="button"
                         onClick={() => { setIsCheckingAuth(true); setError(''); checkAuthStatus(); }}
-                        className="w-full bg-gradient-to-r from-[#7C9A7E] to-[#647D66] text-white font-semibold py-3 rounded-2xl"
+                        className="w-full bg-brand-orange text-white font-semibold py-3 rounded-2xl"
                     >
                         Réessayer
                     </button>
@@ -255,26 +256,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
     // If not configured yet, show setup form
     if (isConfigured === false) {
         return (
-            <div className="min-h-screen bg-transparent dark:from-transparent dark:via-transparent dark:to-transparent flex items-center justify-center p-4 relative z-10">
+            <div className="chausson-login min-h-screen flex items-center justify-center p-4 relative z-10">
                 {/* Background decorations (light mode only) */}
-                <div className="fixed top-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#A7C1A3]/25 dark:bg-transparent rounded-full blur-[120px] -z-10" />
-                <div className="fixed bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-purple-300/20 dark:bg-transparent rounded-full blur-[100px] -z-10" />
                 
                 <div className="w-full max-w-md">
                     {/* Logo / Header */}
                     <div className="text-center mb-8">
                         <div className="flex justify-center mb-6">
-                            <MarionLogo size={100} />
+                            <LoginDuo shy={!!password && !showPassword} />
                         </div>
                         <h1 
-                            className="text-3xl font-semibold text-slate-800 dark:text-white mb-3 drop-shadow-sm dark:drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
-                            style={{ fontFamily: 'Montserrat, sans-serif' }}
+                            className="text-5xl mb-3"
                         >
-                            Bienvenue sur Marion
+                            Bienvenue à <Wordmark />
                         </h1>
                         <p 
-                            className="text-slate-500 dark:text-slate-300"
-                            style={{ fontFamily: 'Raleway, sans-serif' }}
+                            className="text-lg"
                         >
                             Créez un mot de passe pour protéger vos données
                         </p>
@@ -283,14 +280,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                     {/* Setup Form */}
                     <form 
                         onSubmit={handleSetup} 
-                        className="bg-white/70 dark:bg-slate-800/50 backdrop-blur-xl rounded-3xl p-8 border border-white/50 dark:border-slate-700/50 shadow-xl"
+                        className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-[34px] p-8"
                     >
                         <div className="space-y-5">
                             {/* Password Field */}
                             <div>
                                 <label 
                                     className="block text-sm font-medium text-slate-600 dark:text-slate-300 mb-2"
-                                    style={{ fontFamily: 'Raleway, sans-serif' }}
                                 >
                                     Mot de passe
                                 </label>
@@ -301,8 +297,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         placeholder="Minimum 6 caractères"
-                                        className="w-full bg-white/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl py-4 pl-12 pr-12 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7C9A7E]/40 focus:border-[#7C9A7E] transition-all"
-                                        style={{ fontFamily: 'Raleway, sans-serif' }}
+                                        className="w-full bg-white/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl py-4 pl-12 pr-12 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#A05C08]/40 focus:border-[#A05C08] transition-all"
                                         autoFocus
                                     />
                                     <button
@@ -319,7 +314,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                             <div>
                                 <label 
                                     className="block text-sm font-medium text-slate-600 dark:text-slate-300 mb-2"
-                                    style={{ fontFamily: 'Raleway, sans-serif' }}
                                 >
                                     Confirmer le mot de passe
                                 </label>
@@ -329,9 +323,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                                         type={showPassword ? 'text' : 'password'}
                                         value={confirmPassword}
                                         onChange={(e) => setConfirmPassword(e.target.value)}
-                                        placeholder="Répétez le mot de passe"
-                                        className="w-full bg-white/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl py-4 pl-12 pr-4 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7C9A7E]/40 focus:border-[#7C9A7E] transition-all"
-                                        style={{ fontFamily: 'Raleway, sans-serif' }}
+                                        placeholder="Répète le mot de passe"
+                                        className="w-full bg-white/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl py-4 pl-12 pr-4 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#A05C08]/40 focus:border-[#A05C08] transition-all"
                                     />
                                 </div>
                             </div>
@@ -340,7 +333,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                             {error && (
                                 <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 dark:bg-red-500/10 rounded-xl p-4">
                                     <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                                    <span style={{ fontFamily: 'Raleway, sans-serif' }}>{error}</span>
+                                    <span>{error}</span>
                                 </div>
                             )}
 
@@ -348,8 +341,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                             <button
                                 type="submit"
                                 disabled={isLoading || !password || !confirmPassword}
-                                className="w-full bg-gradient-to-r from-[#7C9A7E] to-[#647D66] text-white font-semibold py-4 rounded-2xl hover:shadow-lg hover:shadow-[#7C9A7E]/30 dark:hover:shadow-orange-900/30 hover:scale-[1.02] transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3"
-                                style={{ fontFamily: 'Montserrat, sans-serif' }}
+                                className="w-full bg-brand-orange text-white font-semibold py-4 rounded-2xl  hover:scale-[1.02] transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3"
                             >
                                 {isLoading ? (
                                     <>
@@ -368,10 +360,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                         {/* Security Info */}
                         <div className="mt-6 pt-5 border-t border-slate-200/50 dark:border-slate-700/50">
                             <div className="flex items-start gap-3 text-sm text-slate-500 dark:text-slate-400">
-                                <Sparkles className="w-5 h-5 text-[#7C9A7E] flex-shrink-0 mt-0.5" />
-                                <p style={{ fontFamily: 'Raleway, sans-serif' }}>
-                                    Vos données seront chiffrées localement avec ce mot de passe. 
-                                    <span className="text-[#7C9A7E] font-medium"> Conservez-le précieusement !</span>
+                                <Sparkles className="w-5 h-5 text-[#A05C08] flex-shrink-0 mt-0.5" />
+                                <p>
+                                    Tes données seront chiffrées localement avec ce mot de passe. 
+                                    <span className="text-[#A05C08] font-medium"> Garde-le précieusement !</span>
                                 </p>
                             </div>
                         </div>
@@ -380,8 +372,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                     <button
                         type="button"
                         onClick={() => setShowResetConfirm(true)}
-                        className="mt-5 w-full text-slate-400 text-sm hover:text-[#7C9A7E] transition-colors"
-                        style={{ fontFamily: 'Raleway, sans-serif' }}
+                        className="mt-5 w-full font-bold underline underline-offset-4 transition-colors"
                     >
                         Mot de passe oublié ? Réinitialiser
                     </button>
@@ -390,7 +381,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
                             <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 max-w-md w-full border border-slate-200 dark:border-slate-700 shadow-2xl">
                                 <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-                                    Tape <strong>RESET</strong> puis valide. Tes dossiers clients restent intacts.
+                                    Tape <strong>RESET</strong> puis valide. Tes dossiers clients restent intacts, mais les identifiants enregistrés dans les coffres-forts ne seront plus lisibles.
                                 </p>
                                 <input
                                     type="text"
@@ -412,8 +403,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                     {onSkip && (
                         <button
                             onClick={onSkip}
-                            className="mt-4 w-full text-slate-400 text-sm hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
-                            style={{ fontFamily: 'Raleway, sans-serif' }}
+                            className="mt-4 w-full font-bold underline transition-colors"
                         >
                             Ignorer pour l'instant
                         </button>
@@ -425,42 +415,37 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
 
     // Login form (auth already configured)
     return (
-        <div className="min-h-screen bg-transparent dark:from-transparent dark:via-transparent dark:to-transparent flex items-center justify-center p-4 relative z-10">
+        <div className="chausson-login min-h-screen flex items-center justify-center p-4 relative z-10">
             {/* Background decorations (light mode only) */}
-            <div className="fixed top-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#A7C1A3]/25 dark:bg-transparent rounded-full blur-[120px] -z-10" />
-            <div className="fixed bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-purple-300/20 dark:bg-transparent rounded-full blur-[100px] -z-10" />
             
             <div className="w-full max-w-md">
                 {/* Logo / Header */}
                 <div className="text-center mb-8">
                     <div className="flex justify-center mb-6">
-                        <MarionLogo size={100} />
+                        <LoginDuo shy={!!password && !showPassword} />
                     </div>
                     <h1 
-                        className="text-3xl font-semibold text-slate-800 dark:text-white mb-3 drop-shadow-sm dark:drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
-                        style={{ fontFamily: 'Montserrat, sans-serif' }}
+                        className="text-5xl mb-3"
                     >
-                        Eonora Tech OS
+                        <Wordmark />
                     </h1>
                     <p 
-                        className="text-slate-500 dark:text-slate-300"
-                        style={{ fontFamily: 'Raleway, sans-serif' }}
+                        className="text-lg"
                     >
-                        Entrez votre mot de passe pour continuer
+                        Entre ton mot de passe pour continuer
                     </p>
                 </div>
 
                 {/* Login Form */}
                 <form 
                     onSubmit={handleLogin} 
-                    className="bg-white/70 dark:bg-slate-800/50 backdrop-blur-xl rounded-3xl p-8 border border-white/50 dark:border-slate-700/50 shadow-xl"
+                    className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-[34px] p-8"
                 >
                     <div className="space-y-5">
                         {/* Password Field */}
                         <div>
                             <label 
                                 className="block text-sm font-medium text-slate-600 dark:text-slate-300 mb-2"
-                                style={{ fontFamily: 'Raleway, sans-serif' }}
                             >
                                 Mot de passe
                             </label>
@@ -470,9 +455,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                                     type={showPassword ? 'text' : 'password'}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="Votre mot de passe"
-                                    className="w-full bg-white/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl py-4 pl-12 pr-12 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7C9A7E]/40 focus:border-[#7C9A7E] transition-all"
-                                    style={{ fontFamily: 'Raleway, sans-serif' }}
+                                    placeholder="Ton mot de passe"
+                                    className="w-full bg-white/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl py-4 pl-12 pr-12 text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#A05C08]/40 focus:border-[#A05C08] transition-all"
                                     autoFocus
                                 />
                                 <button
@@ -489,7 +473,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                         {error && (
                             <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 dark:bg-red-500/10 rounded-xl p-4">
                                 <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                                <span style={{ fontFamily: 'Raleway, sans-serif' }}>{error}</span>
+                                <span>{error}</span>
                             </div>
                         )}
 
@@ -497,8 +481,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                         <button
                             type="submit"
                             disabled={isLoading || !password}
-                            className="w-full bg-gradient-to-r from-[#7C9A7E] to-[#647D66] text-white font-semibold py-4 rounded-2xl hover:shadow-lg hover:shadow-[#7C9A7E]/30 dark:hover:shadow-orange-900/30 hover:scale-[1.02] transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3"
-                            style={{ fontFamily: 'Montserrat, sans-serif' }}
+                            className="w-full bg-brand-orange text-white font-semibold py-4 rounded-2xl  hover:scale-[1.02] transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3"
                         >
                             {isLoading ? (
                                 <>
@@ -519,18 +502,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                 <button
                     type="button"
                     onClick={() => setShowResetConfirm(true)}
-                    className="mt-5 w-full text-slate-400 text-sm hover:text-[#7C9A7E] transition-colors"
-                    style={{ fontFamily: 'Raleway, sans-serif' }}
+                    className="mt-5 w-full font-bold underline underline-offset-4 transition-colors"
                 >
                     Mot de passe oublié ?
                 </button>
 
                 {/* Footer */}
                 <p 
-                    className="mt-6 text-center text-xs text-slate-400"
-                    style={{ fontFamily: 'Raleway, sans-serif' }}
+                    className="mt-6 text-center text-sm"
                 >
-                    Vos données sont chiffrées et sécurisées localement
+                    Tes données sont chiffrées et sécurisées localement
                 </p>
             </div>
 
@@ -545,13 +526,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                             <div>
                                 <h3 
                                     className="text-xl font-semibold text-slate-800 dark:text-white"
-                                    style={{ fontFamily: 'Montserrat, sans-serif' }}
                                 >
                                     Réinitialiser
                                 </h3>
                                 <p 
                                     className="text-sm text-slate-500 dark:text-slate-400"
-                                    style={{ fontFamily: 'Raleway, sans-serif' }}
                                 >
                                     Cette action est irréversible
                                 </p>
@@ -561,32 +540,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                         <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-2xl p-4 mb-5">
                             <p 
                                 className="text-sm text-red-600 dark:text-red-300 mb-2 font-medium"
-                                style={{ fontFamily: 'Raleway, sans-serif' }}
                             >
                                 Attention ! La réinitialisation va supprimer :
                             </p>
                             <ul 
                                 className="text-sm text-red-500 dark:text-red-300/80 space-y-1 ml-4 list-disc"
-                                style={{ fontFamily: 'Raleway, sans-serif' }}
                             >
-                                <li>Votre mot de passe actuel</li>
+                                <li>Ton mot de passe actuel</li>
                                 <li>Les tokens Google (Calendar/Drive)</li>
                                 <li>Les données chiffrées du coffre-fort</li>
                             </ul>
                             <p 
                                 className="text-sm text-red-600 dark:text-red-300 mt-3"
-                                style={{ fontFamily: 'Raleway, sans-serif' }}
                             >
-                                Vos fichiers clients seront conservés.
+                                Tes fichiers clients seront conservés.
                             </p>
                         </div>
 
                         <div className="mb-5">
                             <label 
                                 className="block text-sm font-medium text-slate-600 dark:text-slate-300 mb-2"
-                                style={{ fontFamily: 'Raleway, sans-serif' }}
                             >
-                                Tapez <span className="tabular-nums bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-lg">RESET</span> pour confirmer
+                                Tape <span className="tabular-nums bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-lg">RESET</span> pour confirmer
                             </label>
                             <input
                                 type="text"
@@ -600,7 +575,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                         {error && (
                             <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 dark:bg-red-500/10 rounded-xl p-3 mb-4">
                                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                                <span style={{ fontFamily: 'Raleway, sans-serif' }}>{error}</span>
+                                <span>{error}</span>
                             </div>
                         )}
 
@@ -613,7 +588,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                                     setError('');
                                 }}
                                 className="flex-1 px-4 py-3 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-white rounded-2xl transition-colors font-medium"
-                                style={{ fontFamily: 'Montserrat, sans-serif' }}
                             >
                                 Annuler
                             </button>
@@ -622,7 +596,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated, onSki
                                 onClick={handleResetAuth}
                                 disabled={isResetting || resetConfirmText !== 'RESET'}
                                 className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 disabled:bg-red-300 dark:disabled:bg-red-500/50 text-white rounded-2xl transition-colors font-medium flex items-center justify-center gap-2 disabled:cursor-not-allowed"
-                                style={{ fontFamily: 'Montserrat, sans-serif' }}
                             >
                                 {isResetting ? (
                                     <>

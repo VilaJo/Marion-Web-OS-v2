@@ -142,7 +142,7 @@ class Config:
 
     # -- Application --------------------------------------------------------
     APP_NAME = os.getenv('APP_NAME', 'Eonora Tech OS')
-    APP_VERSION = '2.13.26'
+    APP_VERSION = '2.18.0'
     DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
     ENVIRONMENT = os.getenv('FLASK_ENV', os.getenv('ENV', 'development'))
     LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO').upper()
@@ -168,8 +168,8 @@ class Config:
 
     # -- API Keys -----------------------------------------------------------
     GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
-    GEMINI_FLASH_MODEL = os.getenv('GEMINI_FLASH_MODEL', 'gemini-2.5-flash')
-    GEMINI_PRO_MODEL = os.getenv('GEMINI_PRO_MODEL', 'gemini-2.5-pro')
+    GEMINI_FLASH_MODEL = os.getenv('GEMINI_FLASH_MODEL', 'gemini-3.5-flash-lite')
+    GEMINI_PRO_MODEL = os.getenv('GEMINI_PRO_MODEL', 'gemini-3.8-flash')
     GITHUB_TOKEN = os.getenv('GITHUB_TOKEN', '')
     APOLLO_API_KEY = os.getenv('APOLLO_API_KEY', '')
 

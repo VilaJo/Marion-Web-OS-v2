@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import React, { useState } from 'react';
 import { Bug, Send, X, CheckCircle, AlertCircle } from 'lucide-react';
 import { Modal } from './Shared';
@@ -28,7 +29,7 @@ export const BugReporter: React.FC<BugReporterProps> = () => {
         const fullBody = `${description}\n\n---\n${context}`;
 
         try {
-            const res = await fetch('/api/v1/report-bug', {
+            const res = await apiFetch('/api/v1/report-bug', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

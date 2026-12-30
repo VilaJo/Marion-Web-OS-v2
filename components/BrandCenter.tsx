@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import React, { useState, useRef } from 'react';
 import { Project, BrandColor, BrandFont } from '../types';
 import { X, Plus, Trash2, Wand2, Palette, Type, Download, Eye, Check, AlertTriangle, Copy, RefreshCw, LayoutTemplate, FileText, Image as ImageIcon } from 'lucide-react';
@@ -124,7 +125,7 @@ export const BrandCenter: React.FC<BrandCenterProps> = ({ isOpen, onClose, proje
         formData.append('file', fileInputRef.current.files[0]);
 
         try {
-            const res = await fetch('/api/v1/media/palette', {
+            const res = await apiFetch('/api/v1/media/palette', {
                 method: 'POST',
                 body: formData
             });

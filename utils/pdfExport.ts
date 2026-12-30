@@ -61,6 +61,9 @@ export async function printHtmlAsPdf(
         setTimeout(done, 800);
     });
 
+    // Sans cette attente, l'impression peut partir avec une police de secours.
+    await Promise.race([printWindow.document.fonts?.ready, new Promise((r) => setTimeout(r, 4000))]);
+
     printWindow.focus();
     printWindow.print();
     const closeWindow = () => {
@@ -77,7 +80,8 @@ export async function printElementAsPdf(
 ): Promise<void> {
     const clone = element.cloneNode(true) as HTMLElement;
     clone.classList.remove('hidden');
-    clone.style.display = 'block';
+    // Une feuille en flex le reste : c'est ce qui garde la partie QR en bas de la page.
+    if (!clone.style.display || clone.style.display === 'none') clone.style.display = 'block';
     clone.querySelectorAll('.hidden').forEach((node) => node.classList.remove('hidden'));
     clone.querySelectorAll<HTMLElement>('[style]').forEach((node) => {
         if (node.style.display === 'none') node.style.display = 'block';

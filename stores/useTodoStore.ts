@@ -14,6 +14,7 @@ import {
     migrateLegacyTodoCategory,
     TODO_CATEGORIES,
 } from '../utils/todoCalendarSync';
+import { saved } from '../utils/serverStore';
 
 export type TodoCategory = 'Rendez-vous' | 'Client' | 'Deadlines' | 'Facturation' | 'Perso';
 
@@ -29,7 +30,7 @@ const STORAGE_KEY = 'marion_daily_todos';
 const DATE_KEY = 'marion_daily_todos_date';
 
 function todayIso(): string {
-    return new Date().toISOString().slice(0, 10);
+    return new Date().toLocaleDateString('sv-SE'); // jour local, pas UTC
 }
 
 function normalizeTodo(t: DailyTodo): DailyTodo {
@@ -59,6 +60,7 @@ function persist(todos: DailyTodo[]) {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
         localStorage.setItem(DATE_KEY, todayIso());
+        saved('todos');
     } catch {
         /* ignore quota / private mode */
     }

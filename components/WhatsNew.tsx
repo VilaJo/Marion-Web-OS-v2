@@ -1,8 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Gift, Palette } from 'lucide-react';
 import { Modal } from './Shared';
+import { Bun } from './chausson/art';
 
-const CURRENT_VERSION = "2.13.26";
+const CURRENT_VERSION = "2.18.0";
+
+const NEWS = [
+    ["Ton agenda dès l'ouverture.", "Toute ta semaine en haut de l'accueil, avec tes couleurs. Fais glisser un rendez-vous pour changer son jour."],
+    ['Un cerveau au choix.', 'Franck réfléchit avec Claude, ChatGPT ou Gemini. On en change dans Paramètres, puis IA.'],
+    ["L'app s'appelle La chochonade.", 'Nouveau logo, nouvelle ouverture, et des chaussons bien plus remuants. Clique dessus !'],
+    ['Le garde-manger.', 'Chaque matin, une gazette de nouvelles choisies pour toi, avec photos. Garde ce qui te plaît.'],
+    ['La recette.', "Choisis jusqu'à trois trouvailles : Franck propose couleurs, polices et sections pour ton client."],
+    ['Franck prépare la nuit.', 'Relances, factures du mois, réponses : tu goûtes, tu corriges, tu valides. Rien ne part sans toi.'],
+    ['La corbeille.', 'Un dossier ou une facture supprimés se retrouvent dans « Plus », puis Corbeille.'],
+];
 
 export const WhatsNew: React.FC = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -21,43 +31,16 @@ export const WhatsNew: React.FC = () => {
 
     return (
         <Modal isOpen={isOpen} onClose={handleClose} title="" width="max-w-2xl">
-            <div className="relative overflow-hidden">
-                <div className="p-8 pt-2">
-                    <div className="flex flex-col items-center text-center mb-10">
-                        <div className="w-16 h-16 bg-[#FFE0EF] border-[3px] border-[#2A1840] rounded-3xl flex items-center justify-center text-[#FF6B9D] mb-6 shadow-[5px_5px_0_#5EEAD4]">
-                            <Gift size={32} />
-                        </div>
-                        <h2 className="font-serif text-3xl font-bold tracking-tight text-[#2A1840] dark:text-white mb-2">
-                            Eonora Tech OS — v{CURRENT_VERSION}
-                        </h2>
-                        <p className="text-[#C45B86] dark:text-slate-400">
-                            Clair moins corporate — stickers, couleurs, Fredoka
-                        </p>
-                    </div>
-
-                    <div className="space-y-4">
-                        <div className="flex gap-4 p-4 rounded-2xl bg-[#FFE0EF] dark:bg-slate-800 border-[3px] border-[#2A1840] dark:border-slate-700 shadow-[4px_4px_0_#FFB347] dark:shadow-none">
-                            <div className="w-12 h-12 rounded-2xl bg-[#FFF8F2] dark:bg-slate-900 border-[3px] border-[#2A1840] dark:border-slate-600 text-[#FF6B9D] flex items-center justify-center flex-shrink-0">
-                                <Palette size={24} />
-                            </div>
-                            <div>
-                                <h3 className="font-bold text-[#2A1840] dark:text-white mb-1">Plus pop, moins bureau</h3>
-                                <p className="text-sm text-[#C45B86] dark:text-slate-400 leading-relaxed">
-                                    Typo Fredoka, cartes sticker rose / mint / bleu / soleil, plus de titres en CAPITALES grises. Nuit inchangé.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="mt-10 flex justify-center">
-                        <button
-                            onClick={handleClose}
-                            className="px-8 py-3 bg-[#FF6B9D] text-white rounded-full font-bold border-[3px] border-[#2A1840] shadow-[4px_4px_0_#2A1840] hover:-translate-y-0.5 transition-transform"
-                        >
-                            Youhou
-                        </button>
-                    </div>
-                </div>
+            <div className="px-4 pb-6 text-center">
+                <div className="chausson-hug rounded-3xl"><Bun hat="toque" slippers="var(--slip)" className="w-36" /></div>
+                <h2 className="text-4xl mt-4 mb-6">Tout beau, tout chaud</h2>
+                <ul className="text-left space-y-4 text-lg max-w-lg mx-auto">
+                    {NEWS.map(([title, text]) => (
+                        <li key={title}><strong>{title}</strong> {text}</li>
+                    ))}
+                </ul>
+                <button type="button" onClick={handleClose} className="chausson-btn mt-8">C'est parti</button>
+                <p className="text-sm mt-4 text-slate-500 dark:text-slate-300">Version {CURRENT_VERSION}</p>
             </div>
         </Modal>
     );

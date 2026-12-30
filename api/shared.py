@@ -11,7 +11,10 @@ from services.logger import get_logger
 logger = get_logger('api.shared')
 import base64
 import shutil
+import tempfile
+import time
 from pathlib import Path
+from urllib.parse import urlsplit
 from flask import jsonify
 from config import get_current_config
 
@@ -39,6 +42,25 @@ def set_current_password(password):
     """Set the current password after successful auth."""
     global current_password
     current_password = password
+
+
+# --- Local vs public requests ---
+_LOCAL_HOSTS = {'127.0.0.1', 'localhost', '::1'}
+# Added by cloudflared / reverse proxies. The tunnel connects from 127.0.0.1, so the
+# remote address alone cannot tell Marion's browser apart from the public internet.
+_PROXY_HEADERS = ('Cf-Connecting-Ip', 'Cf-Ray', 'X-Forwarded-For', 'X-Forwarded-Host', 'Forwarded')
+
+
+def is_local_request():
+    """True only for a request made directly on this machine (not through the public tunnel)."""
+    from flask import request
+    try:
+        host = urlsplit(f'//{request.host}').hostname
+    except ValueError:
+        return False
+    if host not in _LOCAL_HOSTS or request.remote_addr not in (None, '127.0.0.1', '::1'):
+        return False
+    return not any(h in request.headers for h in _PROXY_HEADERS)
 
 
 # --- Path Safety ---
@@ -137,6 +159,7 @@ SENSITIVE_PROJECT_FIELDS = ['credentials', 'privateNotes']
 def _normalize_project_list_fields(data: dict) -> dict:
     """Ensure list-shaped project fields are arrays (encrypted placeholders are strings)."""
     creds = data.get('credentials')
+    data.pop('credentialsLocked', None)  # older versions stored this computed flag
     if isinstance(creds, list):
         data['credentials'] = creds
     else:
@@ -150,6 +173,8 @@ def _normalize_project_list_fields(data: dict) -> dict:
 
     data.pop('_encrypted_credentials', None)
     data.pop('_encrypted_privateNotes', None)
+    data.pop('_locked_credentials', None)
+    data.pop('_locked_privateNotes', None)
     return data
 
 
@@ -180,6 +205,74 @@ def load_project_data(project_path):
     return {}
 
 
+# Fields kept from disk when a save does not mention them at all. An explicit empty
+# value (e.g. links = {}) still clears the field.
+KEEP_IF_ABSENT = ('links', 'logoTransform')
+
+
+def _read_raw_project(json_path):
+    """Read project.json as stored. An unreadable file is set aside, never overwritten."""
+    if not json_path.exists():
+        return {}
+    try:
+        with open(json_path, 'r') as f:
+            raw = json.load(f)
+        if isinstance(raw, dict):
+            return raw
+        raise ValueError("project.json is not an object")
+    except ValueError as e:
+        aside = json_path.with_name(f"project.unreadable-{int(time.time())}.json")
+        os.replace(json_path, aside)
+        logger.error("Unreadable project.json kept as %s: %s", aside.name, e)
+        return {}
+
+
+def _can_decrypt(blob, pwd, salt):
+    from crypto_utils import decrypt_field
+    if not pwd or salt is None:
+        return False
+    try:
+        decrypt_field(blob, pwd, salt)
+        return True
+    except Exception:
+        return False
+
+
+def _carry_over_protected_fields(raw, incoming, to_save, pwd, salt):
+    """Keep what the incoming payload cannot represent, so a save never erases it."""
+    for key in KEEP_IF_ABSENT:
+        if key not in incoming and key in raw:
+            to_save[key] = raw[key]
+
+    for key in SENSITIVE_PROJECT_FIELDS:
+        enc, locked = f'_encrypted_{key}', f'_locked_{key}'
+        if raw.get(locked):
+            to_save[locked] = raw[locked]
+        if key not in incoming:
+            for k in (key, enc):
+                if k in raw:
+                    to_save[k] = raw[k]
+        elif enc in raw and not _can_decrypt(raw[enc], pwd, salt):
+            # Encrypted with another password: the app shows it as locked/empty.
+            if incoming[key] and incoming[key] != '[CHIFFRE]':
+                to_save[locked] = [*raw.get(locked, []), raw[enc]]
+            else:
+                to_save[key], to_save[enc] = raw.get(key, '[CHIFFRE]'), raw[enc]
+
+
+def _write_json_atomic(json_path, data):
+    """Write to a temp file then swap, so a crash never leaves a half-written project."""
+    fd, tmp = tempfile.mkstemp(dir=json_path.parent, prefix='.project-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, json_path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
 def save_project_data_file(project_path, data):
     """Save project data to .99_Admin/project.json, encrypting sensitive fields."""
     from crypto_utils import encrypt_sensitive_fields
@@ -189,8 +282,11 @@ def save_project_data_file(project_path, data):
         os.makedirs(admin_path)
     json_path = admin_path / "project.json"
 
+    raw = _read_raw_project(json_path)
     data_to_save = data.copy()
+    data_to_save.pop('credentialsLocked', None)  # computed on load, never stored
     pwd = get_current_password()
+    salt = None
     if pwd and AUTH_FILE.exists():
         try:
             with open(AUTH_FILE, 'r') as f:
@@ -200,8 +296,8 @@ def save_project_data_file(project_path, data):
         except Exception as e:
             logger.warning("Could not encrypt sensitive fields: %s", e)
 
-    with open(json_path, 'w') as f:
-        json.dump(data_to_save, f, indent=2)
+    _carry_over_protected_fields(raw, data, data_to_save, pwd, salt)
+    _write_json_atomic(json_path, data_to_save)
 
 
 def get_project_progress(project_path, tasks=None):

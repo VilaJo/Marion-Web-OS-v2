@@ -11,6 +11,9 @@ import { createChatSession, fetchFranckData, clearFranckData, fetchFranckSuggest
 import { useFranckGreeting, useClaudeStatus } from '../services/queries';
 import { wpGlossaryLookup } from './WpGlossary';
 import { CodeReviewPanel } from './CodeReviewPanel';
+import { loadStandaloneInvoices } from '../utils/standaloneInvoicesStorage';
+import { FRANCK_ASK } from '../utils/askFranck';
+import { Toque } from './chausson/art';
 
 // @ts-ignore
 import franckAvatar from '../assets/franck-avatar.png';
@@ -37,6 +40,8 @@ interface FranckChatProps {
     onAddTodo?: (todo: any) => void;
 
     onAddEvent?: (event: CalendarEvent) => void;
+
+    onOpenScreen?: (target: string) => void;
 
     queryClient?: QueryClient;
 
@@ -125,7 +130,7 @@ const CODE_COMMANDS = [
     { cmd: '/component', label: '🧩 Component', prompt: 'Transforme ce code en un composant React réutilisable avec TypeScript et Tailwind :\n\n' },
 ];
 
-export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, projects = [], events = [], todos = [], onAddTodo, onAddEvent, queryClient }) => {
+export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, projects = [], events = [], todos = [], onAddTodo, onAddEvent, onOpenScreen, queryClient }) => {
     const location = useLocation();
     const navigate = useNavigate();
 
@@ -218,7 +223,7 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
             { icon: Calendar, label: 'Agenda', prompt: 'Comment se présente ma journée ?' },
             { icon: DollarSign, label: 'Finances', prompt: 'Comment vont mes finances ?' },
             { icon: FileText, label: 'Tâches', prompt: 'Quelles sont mes tâches prioritaires ?' },
-            { icon: Lightbulb, label: 'Conseils', prompt: 'Tu as des suggestions pour moi ?' },
+            { icon: CreditCard, label: 'Facture', prompt: 'Je veux créer une facture. Demande-moi le client, le montant et la description.' },
         ];
         if (routeClientContext) {
             return [
@@ -241,9 +246,18 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
             phase: p.phase,
             invoices: p.invoices,
             tasks: p.tasks,
+            profile: p.profile && {
+                email: p.profile.email, phone: p.profile.phone, website: p.profile.website, address: p.profile.address,
+            },
         })),
-        events: events.slice(0, 20),
-        todos: todos,
+        // Du mois passé aux prochains mois : Franck doit voir la suite, pas les plus vieux rendez-vous.
+        events: events
+            .filter((e) => Date.parse(e.date) > Date.now() - 31 * 86_400_000)
+            .sort((a, b) => a.date.localeCompare(b.date))
+            .slice(0, 80)
+            .map((e) => ({ title: e.title, date: e.date, startTime: e.startTime, duration: e.duration, type: e.type })),
+        todos: todos.map((t: any) => ({ title: t.text, completed: t.done, priority: 'Medium', projectName: 'To-do perso' })),
+        standaloneInvoices: loadStandaloneInvoices(),
         routePath: location.pathname,
         routeSearch: location.search,
         activeClient: routeClientContext,
@@ -536,7 +550,13 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
         }
     }, [isOpen, projects, events, todos, messages.length]);
 
-    // Seed prompt from Today page / external CTA
+    // Demande venue d'un autre écran (accueil, menu…)
+    const [askTick, setAskTick] = useState(0);
+    useEffect(() => {
+        const onAsk = () => setAskTick((n) => n + 1);
+        window.addEventListener(FRANCK_ASK, onAsk);
+        return () => window.removeEventListener(FRANCK_ASK, onAsk);
+    }, []);
     useEffect(() => {
         if (!isOpen) return;
         try {
@@ -558,7 +578,7 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
         } catch {
             // ignore
         }
-    }, [isOpen]);
+    }, [isOpen, askTick]);
     
     // Sync Franck's created data after each message + invalidate React Query caches
     const syncFranckData = async () => {
@@ -584,6 +604,9 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
             }
         }
         
+        const screen = actions.filter((a: string) => a.startsWith('open:')).pop();
+        if (screen) onOpenScreen?.(screen.slice(5));
+
         const hasData = (data.todos?.length > 0 || data.events?.length > 0 || actions.length > 0);
         if (hasData) {
             await clearFranckData();
@@ -749,17 +772,18 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
 
     return (
 
-        <div className="fixed inset-0 md:inset-auto md:top-[105px] md:bottom-4 md:right-4 md:w-[600px] glass md:rounded-3xl shadow-2xl flex flex-col z-40 animate-in slide-in-from-bottom-10 border-0 md:border border-orange-200 dark:border-orange-900">
+        <div role="dialog" aria-label="Discussion avec Franck" className="fixed inset-0 md:inset-auto md:top-[88px] md:bottom-4 md:right-4 md:w-[520px] bg-white dark:bg-slate-900 md:rounded-[34px] overflow-hidden shadow-2xl flex flex-col z-[55] animate-in slide-in-from-bottom-10">
 
             {/* Header */}
 
-            <div className="p-4 bg-eonora-gradient md:rounded-t-3xl flex justify-between items-center text-white">
+            <div className="p-4 chausson-chat-head flex justify-between items-center">
 
                 <div className="flex items-center gap-4">
 
-                    <div className="bg-white/20 p-1 rounded-full overflow-hidden shrink-0 border-2 border-white/30">
+                    <div className="relative shrink-0 mt-3">
 
                         <FranckAvatar className="w-14 h-14" />
+                        <Toque className="absolute w-11 left-1.5 -top-[23px]" />
 
                     </div>
 
@@ -767,7 +791,7 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
 
                         <h3 className="font-serif text-xl font-bold leading-none">Franck</h3>
 
-                        <span className="text-xs opacity-90 font-medium">63 ans, chauve et fier 👴</span>
+                        <span className="text-xs opacity-90 font-medium">Chef pâtissier, chauve et fier</span>
 
                     </div>
 
@@ -778,12 +802,12 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
                         onClick={() => setCodeMode(m => !m)}
                         title={codeMode ? 'Passer en mode chat' : 'Passer en mode Code Review'}
                         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                            codeMode ? 'bg-eo-teal text-white shadow-inner' : 'bg-white/20 text-white/80 hover:bg-white/30'
+                            codeMode ? 'bg-[#4A1520] text-white' : 'bg-white/50 hover:bg-white/80'
                         }`}
                     >
                         <Code2 size={13} /> {codeMode ? 'Code' : '</>'}
                     </button>
-                    <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-full transition-colors"><X size={20} /></button>
+                    <button onClick={onClose} aria-label="Fermer la discussion" className="hover:bg-white/50 p-2 rounded-full transition-colors"><X size={20} /></button>
                 </div>
 
             </div>
@@ -803,12 +827,12 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
                         )}
 
                         {msg.role === 'user' ? (
-                            <div className={`max-w-[80%] p-3 rounded-2xl text-sm bg-orange-100 text-orange-900 rounded-br-none ${codeMode ? 'font-mono text-xs whitespace-pre-wrap' : 'whitespace-pre-wrap'}`}>
+                            <div className={`max-w-[80%] p-3 rounded-2xl text-base bg-orange-100 text-orange-900 rounded-br-none ${codeMode ? 'font-mono text-xs whitespace-pre-wrap' : 'whitespace-pre-wrap'}`}>
                                 {msg.text}
                             </div>
                         ) : (
                             <div className="relative group max-w-[85%]">
-                                <div className="p-4 rounded-2xl text-sm bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm rounded-bl-none franck-message"
+                                <div className="p-4 rounded-2xl text-base bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm rounded-bl-none franck-message"
                                     dangerouslySetInnerHTML={{ __html: formatFranckMessage(msg.text, codeMode) }}
                                 />
                                 <button
@@ -922,7 +946,7 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
                             <button
                                 key={cc.cmd}
                                 onClick={() => setInput(prev => cc.prompt + prev)}
-                                className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-[#2aada0]/15 dark:bg-[#2aada0]/25 text-eo-teal dark:text-eo-teal text-[10px] font-bold hover:bg-[#2aada0]/25 dark:hover:bg-[#2aada0]/35 transition-colors"
+                                className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-[#3B8A4B]/15 dark:bg-[#3B8A4B]/25 text-eo-teal dark:text-eo-teal text-[10px] font-bold hover:bg-[#3B8A4B]/25 dark:hover:bg-[#3B8A4B]/35 transition-colors"
                                 title={cc.cmd}
                             >
                                 {cc.label}
@@ -973,7 +997,7 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
                                 className={`p-1.5 rounded-lg transition-all ${
                                     isListening
                                         ? 'bg-red-500 text-white animate-pulse'
-                                        : 'bg-eo-teal text-white hover:bg-[#238f85]'
+                                        : 'bg-eo-teal text-white hover:bg-[#2C7446]'
                                 } disabled:opacity-50`}
                                 title={isListening ? 'Arrêter et envoyer' : 'Parler à Franck (enregistre ta voix)'}
                             >
@@ -982,7 +1006,7 @@ export const FranckChat: React.FC<FranckChatProps> = ({ isOpen, onClose, project
                         )}
                         <button
                             onClick={handleSend}
-                            className={`p-1.5 text-white rounded-lg transition-colors ${codeMode ? 'bg-eo-teal hover:bg-[#238f85]' : 'bg-brand-orange hover:bg-orange-600'}`}
+                            className={`p-1.5 text-white rounded-lg transition-colors ${codeMode ? 'bg-eo-teal hover:bg-[#2C7446]' : 'bg-brand-orange hover:bg-orange-600'}`}
                         >
                             {input.length > 0 ? <Send size={16} /> : <Sparkles size={16} />}
                         </button>

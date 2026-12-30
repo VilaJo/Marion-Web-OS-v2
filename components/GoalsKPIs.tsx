@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Goal, KPI, Project, Invoice } from '../types';
 import { Card, Modal } from './Shared';
 import { formatCurrency, invoiceEffectiveAmount } from '../utils';
+import { isUnpaidInvoice } from '../utils/invoiceEngine';
 import {
     Target,
     TrendingUp,
@@ -141,10 +142,7 @@ export const GoalsKPIs: React.FC<GoalsKPIsProps> = ({ projects, currency = 'CHF'
         // Project calculations
         const completedProjects = projects.filter(p => p.status === 'Archivé').length;
         const pendingInvoicesAmount = allInvoices
-            .filter(inv =>
-                inv.type === 'Invoice' &&
-                (inv.status === 'Pending' || inv.status === 'Draft' || inv.status === 'Partial'),
-            )
+            .filter(isUnpaidInvoice)
             .reduce((sum, inv) => {
                 const eff = invoiceEffectiveAmount(inv);
                 if (inv.status === 'Partial' && inv.payments) {

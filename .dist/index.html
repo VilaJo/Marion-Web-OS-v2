@@ -7,28 +7,25 @@
     
     <!-- PWA Meta Tags -->
     <meta name="description" content="Eonora Tech OS - Votre espace de travail personnel pour la gestion clients, facturation et agenda" />
-    <meta name="theme-color" content="#0d1329" />
+    <meta name="theme-color" content="#D42A3C" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Eonora" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="Eonora Tech OS" />
-    <meta name="msapplication-TileColor" content="#0d1329" />
+    <meta name="msapplication-TileColor" content="#D42A3C" />
     <meta name="msapplication-tap-highlight" content="no" />
     <meta name="format-detection" content="telephone=no" />
     
     <!-- PWA Manifest -->
-    <link rel="manifest" href="/manifest.json" />
+    <!-- Ajouté par le script ci-dessous, pour l'app seulement -->
     
     <!-- Favicon - Eonora Tech OS -->
     <link rel="icon" type="image/png" href="/logo-eonora-mark.png" />
     <link rel="shortcut icon" href="/logo-eonora-mark.png" />
     
     <!-- Apple Touch Icons -->
-    <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
-    <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180x180.png" />
-    <link rel="apple-touch-icon" sizes="167x167" href="/icons/icon-167x167.png" />
+    <link rel="apple-touch-icon" href="/logo-eonora-appicon.png" />
     
     <!-- Splash Screens for iOS -->
     <link rel="apple-touch-startup-image" href="/splash/splash-640x1136.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)" />
@@ -53,13 +50,30 @@
           var t = localStorage.getItem('marion_theme') || 'light';
           var root = document.documentElement;
           root.classList.remove('dark', 'unicorn');
+          // Le portail client garde la charte Eonora ; l'app a son propre thème.
+          var portal = location.pathname.indexOf('/portal') === 0;
+          root.classList.add(portal ? 'portal' : 'maison');
+          if (!portal) {
+            // Le nom et le logo de l'app ne se voient jamais côté client.
+            var nom = 'La chochonade';
+            document.title = nom;
+            document.querySelector('meta[name="apple-mobile-web-app-title"]').content = nom;
+            document.querySelector('meta[name="application-name"]').content = nom;
+            document.querySelectorAll('link[rel~="icon"]').forEach(function (l) { l.href = '/logo-chochonade.png'; });
+            document.querySelector('link[rel="apple-touch-icon"]').href = '/icons/icon-180x180.png';
+            var m = document.createElement('link');
+            m.rel = 'manifest'; m.href = '/manifest.json';
+            document.head.appendChild(m);
+          }
+          root.dataset.a = localStorage.getItem('eonora_ambiance') || 'pomme';
+          if (localStorage.getItem('eonora_mode_calme') === '1') root.classList.add('calme');
           if (t === 'dark') root.classList.add('dark');
           else if (t === 'unicorn') root.classList.add('unicorn');
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) {
             meta.setAttribute(
               'content',
-              t === 'dark' ? '#0d1329' : t === 'unicorn' ? '#fdf4ff' : '#FFD0E6'
+              t === 'dark' ? '#4C1230' : '#D42A3C'
             );
           }
         } catch (e) {
@@ -72,7 +86,7 @@
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Montserrat:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Fredoka:wght@400;500;600;700&family=Nunito:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
     <script>
       tailwind.config = {
         darkMode: 'class',
@@ -221,6 +235,38 @@
             }
           }
         }
+      }
+    </script>
+    <script>
+      // Toute l'app en couleurs chaudes : chaque nom de couleur Tailwind suit l'ambiance choisie.
+      if (!document.documentElement.classList.contains('portal')) {
+        const steps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+        const rgb = (hex) => /^#[0-9a-f]{6}$/i.test(hex || '') ? ', ' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ') : '';
+        // Hors du thème (PDF, feuille de facture), la couleur d'origine reste.
+        const tone = (v, original) => 'rgb(var(--' + v + rgb(original) + ') / <alpha-value>)';
+        const theme = tailwind.config.theme.extend;
+        const groups = {
+          n: ['slate', 'gray', 'zinc', 'neutral', 'stone'],
+          m: ['orange'],
+          p: ['violet', 'purple', 'fuchsia', 'pink', 'indigo'],
+          h: ['amber', 'yellow', 'blue', 'sky', 'cyan'],
+          g: ['emerald', 'green', 'teal', 'lime'],
+        };
+        for (const n in groups) for (const name of groups[n]) {
+          const old = Object.assign({}, (tailwind.colors || {})[name], theme.colors[name]);
+          theme.colors[name] = Object.fromEntries(steps.map((s) => [s, tone(n + '-' + s, old[s])]));
+        }
+        Object.assign(theme.colors, {
+          cream: '#FFF6EC', 'cream-dark': '#F5DDCF', 'eonora-bg': 'var(--paper)', 'deep-space': '#280E24',
+          sage: tone('h-600'), 'sage-dark': tone('h-700'), 'sage-light': tone('h-300'),
+          'eo-rose': tone('m-500', '#B05070'), 'eo-blue': tone('p-500', '#4A72C4'), 'eo-teal': tone('g-500', '#2AADA0'), 'eo-ink': tone('n-900', '#03031C'),
+          'brand-orange': tone('m-500', '#B05070'), 'brand-primary': tone('m-500', '#B05070'),
+          'brand-pink': tone('m-300'), 'brand-secondary': tone('h-300'),
+        });
+        const flat = 'linear-gradient(rgb(var(--m-500)), rgb(var(--m-500)))';
+        for (const g of ['eonora-gradient', 'marion-gradient', 'sunset-gradient']) theme.backgroundImage[g] = flat;
+        const body = ['var(--f-body, Fredoka)', 'Nunito', 'system-ui', 'sans-serif'], title = ['var(--f-title, Fredoka)', 'Nunito', 'system-ui', 'sans-serif'];
+        theme.fontFamily = { sans: body, calligraphy: body, serif: title, heading: title };
       }
     </script>
     <style>
@@ -667,9 +713,9 @@
       }
 
     </style>
-  <script type="module" crossorigin src="/assets/index-BWyNYOml.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/vendor-react-SCpd6_bg.js">
-  <link rel="stylesheet" crossorigin href="/assets/index-C9qTXIVC.css">
+  <script type="module" crossorigin src="/assets/index-C8LmvMgO.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/vendor-react-Pjmc-Owp.js">
+  <link rel="stylesheet" crossorigin href="/assets/index-CDqe-Yzs.css">
 </head>
   <body class="text-[#3D2A4A] transition-colors duration-300 dark:bg-[#0d1329] dark:text-slate-100 relative min-h-screen selection:bg-brand-orange selection:text-white overflow-x-hidden unicorn:bg-unicorn-gradient">
     

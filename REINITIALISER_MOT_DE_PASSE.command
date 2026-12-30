@@ -29,7 +29,12 @@ if [ "$ans" != "o" ] && [ "$ans" != "O" ]; then
     exit 0
 fi
 
-rm -f "$AUTH_FILE" "$OAUTH_ENC" "$OAUTH_JSON"
+# Mis de côté, pas supprimé : ce fichier est indispensable pour relire un jour les
+# identifiants clients chiffrés avec l'ancien mot de passe.
+if [ -f "$AUTH_FILE" ]; then
+    mv "$AUTH_FILE" "$DATA_DIR/.marion_auth.previous-$(date +%s).json"
+fi
+rm -f "$OAUTH_ENC" "$OAUTH_JSON"
 echo "✅ Mot de passe supprimé."
 
 if curl -fsS --max-time 2 http://127.0.0.1:5003/api/v1/version >/dev/null 2>&1; then

@@ -1,10 +1,8 @@
-/**
- * YachtBar — full-width Linear progress toward the yearly net-profit goal
- * Placed on the Dashboard above the To-do du jour strip.
- */
+/** Cap sur le yacht : le bateau avance avec le bénéfice net de l'année. */
 
 import React, { useMemo } from 'react';
-import { Ship } from 'lucide-react';
+import { Boat, Bun } from './chausson/art';
+import { usePerso } from '../hooks/usePerso';
 import { Project, Invoice } from '../types';
 import { formatCurrency, invoiceEffectiveAmount } from '../utils';
 import { useExpenses } from '../services/queries';
@@ -51,55 +49,23 @@ export const YachtBar: React.FC<YachtBarProps> = ({
         return { netProfit: profit, yachtProgress: progress };
     }, [projects, standalones, expenses]);
 
-    const remaining = Math.max(0, YACHT_PRICE - netProfit);
+    const { boat } = usePerso();
 
     return (
-        <button
-            type="button"
-            onClick={onOpenFinances}
-            className="w-full mb-3 rounded-2xl px-4 py-3 text-left hover:bg-[#cfe0ff] dark:hover:bg-slate-800/40 transition-all fun-sticker fun-sticker-blue dark:border dark:border-slate-700 dark:bg-slate-900/50 dark:shadow-none"
-            title="Ouvrir Santé financière"
-        >
-            <div className="flex items-center justify-between gap-3 mb-2">
-                <div className="flex items-center gap-2 min-w-0">
-                    <Ship size={14} className="text-[#4a72c4] shrink-0" />
-                    <span className="text-[13px] font-bold text-[#5B8DEF] dark:text-slate-400">
-                        Cap sur le yacht
-                    </span>
-                    <span className="text-[11px] text-slate-400 truncate hidden sm:inline">
-                        Objectif {formatCurrency(YACHT_PRICE, 0)} CHF · bénéfice net {new Date().getFullYear()}
-                    </span>
-                </div>
-                <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                        {formatCurrency(netProfit, 0)} <span className="text-[10px] text-slate-400 font-medium">CHF</span>
-                    </span>
-                    <span className="text-xs font-semibold text-[#4a72c4]">
-                        {yachtProgress.toFixed(1)}%
-                    </span>
-                </div>
-            </div>
-
-            <div className="h-2 w-full bg-[#FFF3EA] dark:bg-slate-800 rounded-full overflow-hidden">
-                <div
-                    className="h-full rounded-full transition-all duration-700 ease-out"
-                    style={{
-                        width: `${yachtProgress}%`,
-                        background: 'linear-gradient(90deg, #b05070 0%, #4a72c4 55%, #2aada0 100%)',
-                    }}
-                />
-            </div>
-
-            <div className="flex justify-between mt-1.5">
-                <span className="text-[10px] text-slate-400">
-                    {netProfit >= YACHT_PRICE
-                        ? 'Objectif atteint'
-                        : `Reste ${formatCurrency(remaining, 0)} CHF`}
+        <button type="button" onClick={onOpenFinances} className="chausson-sea" title="Ouvrir la facturation">
+            <span className="absolute left-5 right-5 top-3.5 font-extrabold text-left">
+                Cap sur le yacht : {formatCurrency(netProfit, 0)} sur {formatCurrency(YACHT_PRICE, 0)} CHF
+                <span className="block text-[15px] font-medium">Bénéfice net {new Date().getFullYear()}, {yachtProgress.toFixed(1).replace('.', ',')} %</span>
+            </span>
+            <svg className="absolute inset-x-0 bottom-0 w-full h-10" viewBox="0 0 600 40" preserveAspectRatio="none" aria-hidden="true">
+                <path className="chausson-vagues" fill="var(--check)" d="M0 14q38-16 75 0t75 0 75 0 75 0 75 0 75 0 75 0 75 0 75 0 75 0v26H0z" />
+            </svg>
+            <span className="absolute bottom-[18px] w-[88px] -translate-x-1/2 transition-[left] duration-1000" style={{ left: `${10 + yachtProgress * 0.8}%` }}>
+                <span className="chausson-tangue relative block">
+                    <Bun hat="toque" className="absolute w-[36%] left-[60%] bottom-[36%]" />
+                    <span className="relative block"><Boat name={boat} /></span>
                 </span>
-                <span className="text-[10px] text-slate-400 tabular-nums">
-                    {formatCurrency(YACHT_PRICE, 0)} CHF
-                </span>
-            </div>
+            </span>
         </button>
     );
 };

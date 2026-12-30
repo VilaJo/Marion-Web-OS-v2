@@ -51,7 +51,7 @@ export const MonthlyMaintenanceBanner: React.FC<MonthlyMaintenanceBannerProps> =
 
     const handleOpenFolder = () => {
         setFilter(ProjectStatus.MAINTENANCE);
-        navigate('/');
+        navigate('/clients');
     };
 
     const handleComplete = () => {
@@ -131,7 +131,7 @@ export const MonthlyMaintenanceBanner: React.FC<MonthlyMaintenanceBannerProps> =
             </div>
 
             {expanded && clients.length > 0 && (
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto bg-white dark:bg-[#151516]">
+                <ul className="divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto bg-white dark:bg-[#371630]">
                     {clients.map((client) => {
                         const done = doneIds.includes(client.id);
                         return (

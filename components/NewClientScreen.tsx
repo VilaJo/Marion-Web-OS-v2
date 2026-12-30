@@ -252,11 +252,29 @@ export const NewClientScreen: React.FC<NewClientScreenProps> = ({ isOpen, onClos
         setEditableTasks(withStaggeredDueDates(tpl.tasks));
     };
 
+    const updateTask = (idx: number, patch: Partial<TemplateTaskDraft>) => {
+        setEditableTasks(prev => prev.map((t, i) => (i === idx ? { ...t, ...patch } : t)));
+    };
+
+    const addTask = () => {
+        setEditableTasks(prev => [
+            ...prev,
+            { title: '', priority: 'Medium', phase: prev[prev.length - 1]?.phase ?? WorkflowPhase.DISCOVERY },
+        ]);
+    };
+
+    const removeTask = (idx: number) => {
+        setEditableTasks(prev => prev.filter((_, i) => i !== idx));
+    };
+
     const handleCreate = () => {
         if (!name.trim()) {
             nameRef.current?.focus();
             return;
         }
+        const startingTasks = editableTasks
+            .map(t => ({ ...t, title: t.title.trim() }))
+            .filter(t => t.title);
         onCreate({
             name: name.trim(),
             status: selectedTemplate?.defaultStatus ?? status,
@@ -265,12 +283,7 @@ export const NewClientScreen: React.FC<NewClientScreenProps> = ({ isOpen, onClos
             profile: { email, phone, website, address, driveLink, serverAccess, customFields },
             links,
             templateId: selectedTemplate?.id,
-            // Always include staggered dueDates (raw template.tasks has none)
-            templateTasks: editableTasks.length > 0
-                ? editableTasks
-                : selectedTemplate
-                    ? withStaggeredDueDates(selectedTemplate.tasks)
-                    : undefined,
+            templateTasks: startingTasks.length > 0 ? startingTasks : undefined,
             cursorPrompts: selectedTemplate?.cursorPrompts,
         });
         resetForm();
@@ -322,7 +335,7 @@ export const NewClientScreen: React.FC<NewClientScreenProps> = ({ isOpen, onClos
         <div className="fixed inset-0 z-[200] animate-in fade-in duration-300">
             {/* Background */}
             <div className="absolute inset-0 bg-[#F8F7F4] dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 dark:bg-gradient-to-br" />
-            <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#A7C1A3]/20 dark:bg-orange-900/10 rounded-full blur-[120px]" />
+            <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#FFC857]/20 dark:bg-orange-900/10 rounded-full blur-[120px]" />
             <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-purple-300/15 dark:bg-purple-900/10 rounded-full blur-[100px]" />
 
             <div ref={containerRef} className="relative z-10 h-full flex flex-col">
@@ -490,33 +503,53 @@ export const NewClientScreen: React.FC<NewClientScreenProps> = ({ isOpen, onClos
                                             ))}
                                         </div>
                                     )}
-                                    {selectedTemplate && editableTasks.length > 0 && (
-                                        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/50">
-                                            <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-2">
-                                                Tâches + échéances (roadmap)
+                                    <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/50">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+                                                Tâches de départ
                                             </p>
-                                            <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                                            <button
+                                                type="button"
+                                                onClick={addTask}
+                                                className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-brand-orange transition-colors"
+                                            >
+                                                <Plus size={12} /> Ajouter
+                                            </button>
+                                        </div>
+                                        {editableTasks.length === 0 ? (
+                                            <p className="text-xs text-slate-400">Choisis un template ou ajoute tes propres tâches.</p>
+                                        ) : (
+                                            <div className="space-y-1.5 max-h-60 overflow-y-auto">
                                                 {editableTasks.map((t, i) => (
-                                                    <div key={i} className="flex items-center gap-2 text-[10px] text-slate-600 dark:text-slate-300">
-                                                        <span className="w-1.5 h-1.5 rounded-full bg-[#7C9A7E] flex-shrink-0" />
-                                                        <span className="flex-1 min-w-0 truncate" title={t.title}>{t.title}</span>
+                                                    <div key={i} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                                                        <input
+                                                            type="text"
+                                                            value={t.title}
+                                                            onChange={(e) => updateTask(i, { title: e.target.value })}
+                                                            placeholder="Nom de la tâche"
+                                                            aria-label={`Tâche ${i + 1}`}
+                                                            className="flex-1 min-w-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 outline-none focus:ring-1 focus:ring-[#A05C08]/40"
+                                                        />
                                                         <input
                                                             type="date"
                                                             value={t.dueDate || ''}
-                                                            onChange={(e) => {
-                                                                const v = e.target.value;
-                                                                setEditableTasks(prev => prev.map((row, idx) =>
-                                                                    idx === i ? { ...row, dueDate: v || undefined } : row
-                                                                ));
-                                                            }}
-                                                            className="w-[118px] shrink-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 py-1 text-[10px] text-slate-600 dark:text-slate-300 outline-none focus:ring-1 focus:ring-[#7C9A7E]/40"
-                                                            aria-label={`Échéance pour ${t.title}`}
+                                                            onChange={(e) => updateTask(i, { dueDate: e.target.value || undefined })}
+                                                            className="w-[124px] shrink-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1.5 py-1 outline-none focus:ring-1 focus:ring-[#A05C08]/40"
+                                                            aria-label={`Échéance pour ${t.title || `la tâche ${i + 1}`}`}
                                                         />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeTask(i)}
+                                                            aria-label={`Retirer ${t.title || `la tâche ${i + 1}`}`}
+                                                            className="p-1 shrink-0 text-slate-400 hover:text-red-500 transition-colors"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
                                                     </div>
                                                 ))}
                                             </div>
-                                        </div>
-                                    )}
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* Franck helper note */}

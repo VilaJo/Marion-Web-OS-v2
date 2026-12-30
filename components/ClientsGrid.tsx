@@ -19,9 +19,9 @@ export interface ClientsGridProps {
 }
 
 const HEALTH_META: Record<'good' | 'warning' | 'danger', { dot: string; label: string }> = {
-    good: { dot: 'bg-[#2aada0]', label: 'Sain' },
+    good: { dot: 'bg-[#3B8A4B]', label: 'Sain' },
     warning: { dot: 'bg-amber-400', label: 'À surveiller' },
-    danger: { dot: 'bg-[#b05070]', label: 'Urgent' },
+    danger: { dot: 'bg-[#D42A3C]', label: 'Urgent' },
 };
 
 function openTasksCount(project: Project): number {

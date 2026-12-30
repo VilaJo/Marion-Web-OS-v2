@@ -65,3 +65,6 @@ Clients/
 *.tmp
 .marion.pid
 .marion.log
+
+# Petits mots personnels (surnoms) : le dépôt est public
+perso.json

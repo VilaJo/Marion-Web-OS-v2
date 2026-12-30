@@ -423,7 +423,7 @@ def gcal_list_events():
                 "timeMax": time_max,
                 "singleEvents": True,
                 "orderBy": "startTime",
-                "maxResults": 100,
+                "maxResults": 2500,
             },
         )
 
@@ -436,7 +436,7 @@ def gcal_list_events():
                     headers=headers,
                     params={
                         "timeMin": time_min, "timeMax": time_max,
-                        "singleEvents": True, "orderBy": "startTime", "maxResults": 100,
+                        "singleEvents": True, "orderBy": "startTime", "maxResults": 2500,
                     },
                     timeout=15,
                 )
@@ -562,10 +562,13 @@ def gcal_update_event(event_id):
         calendar_id = data.get('calendar_id', 'primary')
         timezone = data.get("timezone", "Europe/Zurich")
 
+        # PATCH : seuls les champs envoyes changent (lieu, invites et visio restent).
         event = {
-            "summary": data.get("title"),
-            "description": data.get("description", ""),
-            "location": data.get("location", ""),
+            google_key: data[key]
+            for key, google_key in (
+                ("title", "summary"), ("description", "description"), ("location", "location"),
+            )
+            if data.get(key) is not None
         }
 
         color_id = data.get("colorId")
@@ -576,18 +579,19 @@ def gcal_update_event(event_id):
         start_time_str = data.get("startTime", "09:00")
         duration = data.get("duration", 60)
 
-        if data.get("allDay"):
-            event["start"] = {"date": event_date}
-            event["end"] = {"date": event_date}
-        else:
+        if event_date and data.get("allDay"):
+            next_day = datetime.strptime(event_date, "%Y-%m-%d") + timedelta(days=1)
+            event["start"] = {"date": event_date, "dateTime": None}
+            event["end"] = {"date": next_day.strftime("%Y-%m-%d"), "dateTime": None}
+        elif event_date:
             start_datetime = f"{event_date}T{start_time_str}:00"
             start_dt = datetime.strptime(f"{event_date} {start_time_str}", "%Y-%m-%d %H:%M")
             end_dt = start_dt + timedelta(minutes=duration)
             end_datetime = end_dt.strftime("%Y-%m-%dT%H:%M:00")
-            event["start"] = {"dateTime": start_datetime, "timeZone": timezone}
-            event["end"] = {"dateTime": end_datetime, "timeZone": timezone}
+            event["start"] = {"dateTime": start_datetime, "timeZone": timezone, "date": None}
+            event["end"] = {"dateTime": end_datetime, "timeZone": timezone, "date": None}
 
-        response = requests.put(
+        response = requests.patch(
             f"https://www.googleapis.com/calendar/v3/calendars/"
             f"{urllib.parse.quote(calendar_id)}/events/{event_id}",
             headers=headers,
@@ -927,8 +931,8 @@ def infomaniak_update_event(event_id):
 
         data = request.json or {}
         title = data.get("title", "Evenement")
-        description = data.get("description", "")
-        location = data.get("location", "")
+        description = data.get("description")
+        location = data.get("location")
         event_date = data.get("date")
         start_time = data.get("startTime", "09:00")
         duration = int(data.get("duration", 60))
@@ -938,14 +942,14 @@ def infomaniak_update_event(event_id):
         start_dt = datetime.strptime(f"{event_date} {start_time}", "%Y-%m-%d %H:%M")
         end_dt = start_dt + timedelta(minutes=max(15, duration))
         vobj.vevent.summary.value = title
-        if hasattr(vobj.vevent, "description"):
-            vobj.vevent.description.value = description
-        else:
-            vobj.vevent.add("description").value = description
-        if hasattr(vobj.vevent, "location"):
-            vobj.vevent.location.value = location
-        else:
-            vobj.vevent.add("location").value = location
+        # Un champ absent de la requete garde sa valeur.
+        for field, value in (("description", description), ("location", location)):
+            if value is None:
+                continue
+            if hasattr(vobj.vevent, field):
+                getattr(vobj.vevent, field).value = value
+            else:
+                vobj.vevent.add(field).value = value
         vobj.vevent.dtstart.value = start_dt
         vobj.vevent.dtend.value = end_dt
         ev.data = vobj.serialize()
@@ -1100,5 +1104,7 @@ def _parse_gcal_events(items: list) -> list:
             "colorId": ev.get("colorId", ""),
             "originalTimezone": start.get("timeZone", "Europe/Zurich"),
             "originalDateTime": start_dt_str,
+            "createdAt": ev.get("created"),
+            "updatedAt": ev.get("updated"),
         })
     return events

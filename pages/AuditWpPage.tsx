@@ -64,9 +64,9 @@ function hasRealScores(scores?: { performance?: number; accessibility?: number; 
 
 function scoreTone(s?: number): string {
     if (s === undefined || s === null) return 'text-slate-400';
-    if (s >= 90) return 'text-[#2aada0]';
+    if (s >= 90) return 'text-[#3B8A4B]';
     if (s >= 70) return 'text-amber-600 dark:text-amber-400';
-    return 'text-[#b05070]';
+    return 'text-[#D42A3C]';
 }
 
 function scoreHint(s?: number): string {
@@ -77,7 +77,7 @@ function scoreHint(s?: number): string {
 }
 
 function severityClass(s: string) {
-    if (s === 'high') return 'bg-[#b05070]/12 text-[#b05070]';
+    if (s === 'high') return 'bg-[#D42A3C]/12 text-[#D42A3C]';
     if (s === 'medium') return 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300';
     return 'bg-slate-100 dark:bg-slate-800 text-slate-500';
 }
@@ -197,7 +197,7 @@ const AuditWpPage: React.FC = () => {
                     <ArrowLeft size={13} /> Retour
                 </button>
                 <h1 className="text-xl md:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                    <Shield className="text-[#b05070]" size={22} /> Audit Prospect WP
+                    <Shield className="text-[#D42A3C]" size={22} /> Audit Prospect WP
                 </h1>
                 <p className="text-sm text-slate-500 mt-1">
                     Colle une URL — synthèse pitchable (CMS, risques, coûts) en ~30 secondes.
@@ -226,7 +226,7 @@ const AuditWpPage: React.FC = () => {
                     </button>
                 </form>
                 {error && (
-                    <div className="mt-3 flex items-center gap-2 px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-[#b05070] text-xs">
+                    <div className="mt-3 flex items-center gap-2 px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-[#D42A3C] text-xs">
                         <AlertCircle size={14} /> {error}
                     </div>
                 )}
@@ -261,7 +261,7 @@ const AuditWpPage: React.FC = () => {
                                 <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1 mb-0.5">
                                     <Blocks size={10} /> CMS
                                 </p>
-                                <p className={`text-sm font-semibold ${snapshot.isWp ? 'text-[#4a72c4]' : 'text-slate-800 dark:text-white'}`}>
+                                <p className={`text-sm font-semibold ${snapshot.isWp ? 'text-[#9A4A6B]' : 'text-slate-800 dark:text-white'}`}>
                                     {snapshot.isWp ? 'WordPress' : 'Autre / inconnu'}
                                 </p>
                             </div>
@@ -282,7 +282,7 @@ const AuditWpPage: React.FC = () => {
                                 <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1 mb-0.5">
                                     <AlertTriangle size={10} /> Risques
                                 </p>
-                                <p className={`text-sm font-semibold tabular-nums ${snapshot.highRisks > 0 ? 'text-[#b05070]' : 'text-slate-800 dark:text-white'}`}>
+                                <p className={`text-sm font-semibold tabular-nums ${snapshot.highRisks > 0 ? 'text-[#D42A3C]' : 'text-slate-800 dark:text-white'}`}>
                                     {snapshot.highRisks > 0
                                         ? `${snapshot.highRisks} critique${snapshot.highRisks > 1 ? 's' : ''}`
                                         : snapshot.riskTotal > 0
@@ -294,7 +294,7 @@ const AuditWpPage: React.FC = () => {
                                 <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-1 mb-0.5">
                                     <TrendingUp size={10} /> Économie / an
                                 </p>
-                                <p className="text-sm font-semibold text-[#2aada0] tabular-nums">
+                                <p className="text-sm font-semibold text-[#3B8A4B] tabular-nums">
                                     {typeof snapshot.savings === 'number'
                                         ? `${snapshot.savings.toLocaleString('fr-FR')} €`
                                         : '—'}
@@ -392,7 +392,7 @@ const AuditWpPage: React.FC = () => {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-4">
                                 <h4 className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Coût WP / an</h4>
-                                <div className="text-2xl font-semibold text-[#b05070] tabular-nums mt-1">{result.ai.annual_cost_wp_eur.total?.toLocaleString('fr-FR')} €</div>
+                                <div className="text-2xl font-semibold text-[#D42A3C] tabular-nums mt-1">{result.ai.annual_cost_wp_eur.total?.toLocaleString('fr-FR')} €</div>
                                 <ul className="text-[11px] text-slate-500 mt-2 space-y-0.5">
                                     {result.ai.annual_cost_wp_eur.hosting !== undefined && <li>Hébergement · {result.ai.annual_cost_wp_eur.hosting} €</li>}
                                     {result.ai.annual_cost_wp_eur.maintenance !== undefined && <li>Maintenance · {result.ai.annual_cost_wp_eur.maintenance} €</li>}
@@ -401,7 +401,7 @@ const AuditWpPage: React.FC = () => {
                             </div>
                             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-4">
                                 <h4 className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Coût sur-mesure / an</h4>
-                                <div className="text-2xl font-semibold text-[#2aada0] tabular-nums mt-1">{result.ai.annual_cost_custom_eur.total?.toLocaleString('fr-FR')} €</div>
+                                <div className="text-2xl font-semibold text-[#3B8A4B] tabular-nums mt-1">{result.ai.annual_cost_custom_eur.total?.toLocaleString('fr-FR')} €</div>
                                 <ul className="text-[11px] text-slate-500 mt-2 space-y-0.5">
                                     {result.ai.annual_cost_custom_eur.hosting !== undefined && <li>Hébergement · {result.ai.annual_cost_custom_eur.hosting} €</li>}
                                     {result.ai.annual_cost_custom_eur.maintenance !== undefined && <li>Maintenance · {result.ai.annual_cost_custom_eur.maintenance} €</li>}
@@ -440,12 +440,12 @@ const AuditWpPage: React.FC = () => {
                     {result.ai?.opportunities && result.ai.opportunities.length > 0 && (
                         <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-5">
                             <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-400 flex items-center gap-2 mb-3">
-                                <Target size={14} className="text-[#2aada0]" /> Opportunités à pitcher
+                                <Target size={14} className="text-[#3B8A4B]" /> Opportunités à pitcher
                             </h3>
                             <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-200">
                                 {result.ai.opportunities.map((o, i) => (
                                     <li key={i} className="flex items-start gap-2">
-                                        <CheckCircle2 size={13} className="flex-shrink-0 mt-0.5 text-[#2aada0]" /> {o}
+                                        <CheckCircle2 size={13} className="flex-shrink-0 mt-0.5 text-[#3B8A4B]" /> {o}
                                     </li>
                                 ))}
                             </ul>
@@ -464,7 +464,7 @@ const AuditWpPage: React.FC = () => {
                                         onClick={copyPitch}
                                         className="flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200"
                                     >
-                                        {copiedPitch ? <Check size={11} className="text-[#2aada0]" /> : <Copy size={11} />}
+                                        {copiedPitch ? <Check size={11} className="text-[#3B8A4B]" /> : <Copy size={11} />}
                                         {copiedPitch ? 'Copié' : 'Copier le pitch'}
                                     </button>
                                     <a
