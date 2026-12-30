@@ -35,7 +35,7 @@ export async function printHtmlAsPdf(
 
     printWindow.document.open();
     printWindow.document.write(`<!doctype html>
-<html lang="fr" class="portal">
+<html lang="fr">
   <head>
     <meta charset="utf-8" />
     <title>${escapeHtml(title)}</title>
@@ -80,7 +80,8 @@ export async function printElementAsPdf(
 ): Promise<void> {
     const clone = element.cloneNode(true) as HTMLElement;
     clone.classList.remove('hidden');
-    clone.style.display = 'block';
+    // Une feuille en flex le reste : c'est ce qui garde la partie QR en bas de la page.
+    if (!clone.style.display || clone.style.display === 'none') clone.style.display = 'block';
     clone.querySelectorAll('.hidden').forEach((node) => node.classList.remove('hidden'));
     clone.querySelectorAll<HTMLElement>('[style]').forEach((node) => {
         if (node.style.display === 'none') node.style.display = 'block';

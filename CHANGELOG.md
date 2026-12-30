@@ -15,6 +15,7 @@ Toutes les modifications notables de **Marion CRM / Eonora Tech OS** seront docu
 - Le message « Mise à jour disponible » ne s'affiche que pour une version vraiment plus récente
 - Installation : une ancienne version ne peut plus remplacer une plus récente, l'app ouverte se ferme avant la mise à jour et le disque d'installation est éjecté
 - Facture : la police d'origine est de retour (Raleway, titres en Montserrat), à l'écran et dans le PDF
+- Facture : le PDF est de nouveau blanc et identique à la feuille à l'écran, avec la partie QR en bas de page
 
 ## [2.17.0] - 2026-12-28
 
