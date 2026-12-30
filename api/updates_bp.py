@@ -231,6 +231,7 @@ def check_updates():
             "currentVersion": APP_VERSION,
             "latestVersion": latest_version,
             "updateAvailable": update_available,
+            "versionNewer": version_newer,
             "commitsBehind": commits_behind,
             "localCommit": local_short or None,
             "remoteCommit": remote_short or None,

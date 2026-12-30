@@ -2,6 +2,18 @@
 
 Toutes les modifications notables de **Marion CRM / Eonora Tech OS** seront documentées dans ce fichier.
 
+## [2.18.0] - 2026-12-30
+
+### Ajouté
+- Accueil : le calendrier s'ouvre en premier, par jour, semaine ou mois, avec les couleurs de Marion, ses tâches et ses factures. On ajoute, modifie, déplace et supprime sur place
+- Accueil : heure et météo ; le reste du tableau de bord suit juste en dessous
+
+### Corrigé
+- Les rendez-vous Google et Infomaniak apparaissent sur l'accueil, et il n'en manque plus au-delà de 100
+- Modifier un rendez-vous n'efface plus son lieu, ses invités ni son lien Meet dans Google
+- Un rendez-vous créé dans l'app puis changé dans Google montre la nouvelle heure ; changé dans l'agenda complet, il part aussi vers Google
+- Le message « Mise à jour disponible » ne s'affiche que pour une version vraiment plus récente
+
 ## [2.17.0] - 2026-12-28
 
 ### Ajouté

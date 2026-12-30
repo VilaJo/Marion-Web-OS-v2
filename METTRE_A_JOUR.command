@@ -215,7 +215,7 @@ echo "✨ Mise à jour terminée — interface forcée depuis GitHub."
 echo ""
 echo "👉 STOPPER si besoin, puis double-clique « Eonora Tech OS » sur le Bureau"
 echo "👉 Navigateur : Cmd + Shift + R"
-echo "👉 Tu dois voir WhatsNew v2.17.0"
+echo "👉 Tu dois voir WhatsNew v2.18.0"
 
 echo "────────────────────────────────────────────────────────────────────"
 read -r -p "Appuie sur Entrée pour fermer…"

@@ -978,9 +978,11 @@ export function useUpdateGoogleEvent() {
             event: {
                 title: string;
                 description?: string;
-                date: string;
-                startTime: string;
-                duration: number;
+                /** Absents : la date et l'heure ne changent pas. */
+                date?: string;
+                startTime?: string;
+                duration?: number;
+                allDay?: boolean;
                 colorId?: string;
             };
         }) => {

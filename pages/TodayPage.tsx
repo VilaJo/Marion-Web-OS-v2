@@ -1,13 +1,13 @@
 /**
- * « Ma journée » — l'accueil : la fournée du jour, ce qui est à encaisser, l'agenda et Franck.
+ * « Ma journée » — l'accueil : le calendrier, la fournée du jour, ce qui est à encaisser et Franck.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Send } from 'lucide-react';
-import { useProjectStore, useTodoStore, useUIStore, useNotificationStore, useUndoStore } from '../stores';
+import { useTodoStore, useUIStore, useNotificationStore, useUndoStore } from '../stores';
 import { useProjects, useSaveProject, queryKeys } from '../services/queries';
-import { CalendarEvent, Invoice, Project } from '../types';
+import { Invoice, Project, Task } from '../types';
 import { formatCurrency } from '../utils';
 import { appendAudit, effectiveStatus, isUnpaidInvoice, remainingDue } from '../utils/invoiceEngine';
 import { loadStandaloneInvoices, upsertStandaloneInvoice } from '../utils/standaloneInvoicesStorage';
@@ -18,6 +18,8 @@ import { useNewInvoice } from '../hooks/useNewInvoice';
 import { Bun, Toque, bakeBun, burst, hop, isCalm, rain, speak } from '../components/chausson/art';
 import { Duo, Parade } from '../components/chausson/Duo';
 import { MonthlyMaintenanceBanner } from '../components/MonthlyMaintenanceBanner';
+import { Calendar, Due } from '../components/chausson/Calendar';
+import { Weather } from '../components/chausson/Weather';
 import { Night } from '../components/chausson/Night';
 import { YachtBar } from '../components/YachtBar';
 import franckAvatar from '../assets/franck-avatar.png';
@@ -52,15 +54,22 @@ export const TodayPage: React.FC = () => {
     const queryClient = useQueryClient();
     const { data: projects = [], isSuccess } = useProjects();
     const saveProject = useSaveProject();
-    const events = useProjectStore((s) => s.events);
     const { todos, addTodo, toggleTodo } = useTodoStore();
-    const { theme, setShowAgendaModal, setShowTodoPanel, setShowMondayBriefing } = useUIStore();
+    const { theme, setShowTodoPanel, setShowMondayBriefing } = useUIStore();
     const { addNotification } = useNotificationStore();
     const pushUndo = useUndoStore((s) => s.pushUndo);
     const newInvoice = useNewInvoice();
     const perso = usePerso();
 
-    const now = new Date();
+    const [now, setNow] = useState(() => new Date());
+    useEffect(() => {
+        // L'heure affichée change à la minute, sans redessiner la page chaque seconde.
+        const t = window.setInterval(() => setNow((was) => {
+            const d = new Date();
+            return Math.floor(d.getTime() / 60_000) === Math.floor(was.getTime() / 60_000) ? was : d;
+        }), 1000);
+        return () => window.clearInterval(t);
+    }, []);
     const today = isoDay(now);
     const evening = theme === 'dark' || now.getHours() >= 19 || now.getHours() < 5;
 
@@ -89,18 +98,20 @@ export const TodayPage: React.FC = () => {
         });
     };
 
+    const toggleTask = (p: Project, t: Task) => updateProject(p.id, (fresh) => {
+        const tasks = fresh.tasks.map((x) => (x.id === t.id
+            ? { ...x, completed: !t.completed, column: (t.completed ? 'todo' : 'done') as 'todo' | 'done' }
+            : x));
+        return { ...fresh, tasks, progress: Math.round((tasks.filter((x) => x.completed).length / tasks.length) * 100) };
+    });
+
     const tray: TrayItem[] = [
         ...projects.flatMap((p) => p.tasks.filter((t) => batch.includes(t.id)).map((t) => ({
             key: t.id,
             title: t.title,
             detail: t.dueDate && t.dueDate < today && !t.completed ? `${p.clientName}, en retard` : p.clientName,
             done: t.completed,
-            toggle: () => updateProject(p.id, (fresh) => {
-                const tasks = fresh.tasks.map((x) => (x.id === t.id
-                    ? { ...x, completed: !t.completed, column: (t.completed ? 'todo' : 'done') as 'todo' | 'done' }
-                    : x));
-                return { ...fresh, tasks, progress: Math.round((tasks.filter((x) => x.completed).length / tasks.length) * 100) };
-            }),
+            toggle: () => toggleTask(p, t),
         }))),
         ...todos.map((t) => ({
             key: t.id, title: t.text, detail: t.remindAt ? `${t.category}, ${t.remindAt}` : t.category || 'Perso', done: t.done,
@@ -197,10 +208,23 @@ export const TodayPage: React.FC = () => {
         ui.setShowGlobalInvoiceModal(true);
     };
 
-    /* ---------------- Agenda et Franck ---------------- */
-    const todayEvents = events
-        .filter((e: CalendarEvent) => e.date === today)
-        .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+    /* ---------------- Sous chaque jour du calendrier ---------------- */
+    const dues: Due[] = [
+        ...projects.flatMap((p) => p.tasks.filter((t) => t.dueDate).map((t): Due => ({
+            key: t.id, date: t.dueDate!.slice(0, 10), title: t.title, kind: 'task', done: t.completed,
+            run: (el) => {
+                toggleTask(p, t);
+                if (!t.completed) { burst(el, 'mix', 8); speak(el, anyOf(perso.done)); }
+            },
+        }))),
+        ...toCollect.filter(({ invoice }) => invoice.dueDate).map((row): Due => ({
+            key: row.invoice.id, date: row.invoice.dueDate!.slice(0, 10), kind: 'invoice',
+            title: `${row.project?.clientName || row.invoice.clientDisplayName || 'Sans dossier'}, ${formatCurrency(remainingDue(row.invoice), 0)}`,
+            run: () => openInvoice(row),
+        })),
+    ];
+
+    /* ---------------- Franck ---------------- */
 
     const [question, setQuestion] = useState('');
     const submitQuestion = (e: React.FormEvent) => {
@@ -219,29 +243,30 @@ export const TodayPage: React.FC = () => {
     return (
         <div className="pb-10">
             <section className="chausson-hero">
-                <div className="chausson-wrap grid lg:grid-cols-2 items-end gap-5">
-                    <div className="self-center py-6 lg:pb-10">
-                        <h1 className="text-[42px] lg:text-[62px] leading-[1.02] text-balance">{ofTheDay(evening ? perso.evening : perso.hello)}</h1>
-                        <p className="mt-3 text-xl">
-                            {tray.length === 0
-                                ? perso.empty
-                                : left
-                                  ? `Encore ${left} chausson${left > 1 ? 's' : ''} à dorer aujourd'hui.`
-                                  : perso.allDone}
-                        </p>
+                <div className="chausson-wrap">
+                    <div className="sem-tete">
+                        <div className="flex-1 self-center py-3">
+                            <h1>{now.toLocaleDateString('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase())}</h1>
+                            <p>{ofTheDay(evening ? perso.evening : perso.hello)}</p>
+                        </div>
+                        <div className="flex items-center gap-7 pb-6">
+                            <Weather />
+                            <time className="sem-horloge">{now.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })}</time>
+                        </div>
+                        <div className="sem-duo"><Duo asleep={evening} words={perso.words} sleepWords={perso.asleep} /></div>
                     </div>
-                    <Duo asleep={evening} words={perso.words} sleepWords={perso.asleep} />
                 </div>
             </section>
-            <div className="vichy relative z-10"><Parade asleep={evening} words={evening ? perso.asleep : perso.words} /></div>
-            <div className="mt-6"><MonthlyMaintenanceBanner projects={projects} /></div>
+            <div className="vichy sem-nappe relative z-10"><Parade asleep={evening} words={evening ? perso.asleep : perso.words} /></div>
+            <Calendar now={now} dues={dues} />
+            <div className="mt-8"><MonthlyMaintenanceBanner projects={projects} /></div>
 
             <Night evening={evening} />
 
             <section className="mt-9">
                 <div className="chausson-title">
                     <h2>La fournée du jour</h2>
-                    {tray.length > 0 && <span>{left ? `${tray.length - left} sur ${tray.length} dorés` : 'Tout est doré'}</span>}
+                    <span>{tray.length === 0 ? perso.empty : left ? `${tray.length - left} sur ${tray.length} dorés` : perso.allDone}</span>
                 </div>
                 <div className="rounded-[34px] bg-orange-100 dark:bg-slate-900 p-4 md:p-5">
                     {tray.length === 0 && (
@@ -318,7 +343,7 @@ export const TodayPage: React.FC = () => {
                     <YachtBar projects={projects} standaloneInvoices={standalone} onOpenFinances={() => navigate('/finances')} />
                 </section>
 
-                <div className="min-w-0 space-y-10">
+                <div className="min-w-0">
                     <section className="chausson-franck">
                         <button type="button" onClick={() => askFranck()} aria-label="Ouvrir la discussion avec Franck" className="chausson-chef relative mx-auto mt-11 block w-32">
                             <img src={franckAvatar} alt="" className="w-32 h-32 rounded-full object-cover" />
@@ -342,25 +367,9 @@ export const TodayPage: React.FC = () => {
                                     {idea}
                                 </button>
                             ))}
-                        </div>
-                    </section>
-
-                    <section>
-                        <div className="chausson-title">
-                            <h2>Aujourd'hui</h2>
-                            <span>{now.toLocaleDateString('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-                        </div>
-                        {todayEvents.length === 0 && <p className="text-lg">Aucun rendez-vous.</p>}
-                        <ul>
-                            {todayEvents.map((e) => (
-                                <li key={e.id} className="flex gap-4 py-2.5 border-t-2 border-orange-100 dark:border-slate-800 text-lg">
-                                    <span className="font-extrabold tabular-nums">{e.startTime}</span><span>{e.title}</span>
-                                </li>
-                            ))}
-                        </ul>
-                        <div className="mt-4 flex flex-wrap gap-3">
-                            <button type="button" className="chausson-btn-soft" onClick={() => setShowAgendaModal(true)}>Ouvrir l'agenda</button>
-                            <button type="button" className="chausson-btn-soft" onClick={() => setShowMondayBriefing(true)}>Briefing de Franck</button>
+                            <button type="button" onClick={() => setShowMondayBriefing(true)} className="rounded-2xl bg-white/70 hover:bg-white px-3.5 py-2 text-[15px] font-bold">
+                                Mon briefing
+                            </button>
                         </div>
                     </section>
                 </div>

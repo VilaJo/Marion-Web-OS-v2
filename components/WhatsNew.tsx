@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Shared';
 import { Bun } from './chausson/art';
 
-const CURRENT_VERSION = "2.17.0";
+const CURRENT_VERSION = "2.18.0";
 
 const NEWS = [
+    ["Ton agenda dès l'ouverture.", "Toute ta semaine en haut de l'accueil, avec tes couleurs. Fais glisser un rendez-vous pour changer son jour."],
     ['Un cerveau au choix.', 'Franck réfléchit avec Claude, ChatGPT ou Gemini. On en change dans Paramètres, puis IA.'],
     ["L'app s'appelle La chochonade.", 'Nouveau logo, nouvelle ouverture, et des chaussons bien plus remuants. Clique dessus !'],
     ['Le garde-manger.', 'Chaque matin, une gazette de nouvelles choisies pour toi, avec photos. Garde ce qui te plaît.'],

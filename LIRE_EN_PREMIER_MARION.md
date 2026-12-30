@@ -1,4 +1,4 @@
-# LIRE EN PREMIER — La chochonade v2.17.0
+# LIRE EN PREMIER — La chochonade v2.18.0
 
 Fiche courte pour Marion. Version détaillée : `docs/INSTRUCTIONS_MARION.md`
 

@@ -370,6 +370,7 @@ export interface CalendarEvent {
     date: string;
     startTime: string;
     duration: number; // in minutes
+    allDay?: boolean;
     type: 'Deadlines' | 'Call ou rdv pro' | 'To do pro' | 'Anniversaire' | 'Facturation' | 'Perso' | 'Maintenances' | 'Sport';
     colorId?: string;
     meetLink?: string;
@@ -382,6 +383,9 @@ export interface CalendarEvent {
     calendarName?: string;
     googleEventId?: string;
     infomaniakEventId?: string;
+    /** Dates tenues par Google : création et dernier changement. */
+    createdAt?: string;
+    updatedAt?: string;
 }
   
   export interface FinderItem {

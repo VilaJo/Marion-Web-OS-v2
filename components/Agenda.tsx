@@ -15,12 +15,13 @@ import {
     useInfomaniakCalendarSync,
     useInfomaniakCalendarEvents,
     useCreateInfomaniakEvent,
-    useUpdateInfomaniakEvent,
     useDeleteInfomaniakEvent,
     queryKeys,
 } from '../services/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { connectGoogleViaPopup } from '../utils/googleOAuthPopup';
+import { useAgendaEvents } from '../hooks/useAgendaEvents';
+import { EVENT_TYPES, TYPE_TO_COLORID, fromGoogle, fromInfomaniak, mergeEvents } from '../utils/agendaEvents';
 
 interface AgendaProps {
     events: CalendarEvent[];
@@ -49,22 +50,6 @@ const GCAL_CATEGORIES: Record<string, { label: string; color: string; bg: string
     'Sport':            { label: 'Sport',            color: '#33B679', bg: 'bg-[#33B679]/10', text: 'text-[#33B679]', border: 'border-[#33B679]/30', darkBg: 'dark:bg-[#33B679]/20', darkText: 'dark:text-[#81C784]' },
 };
 
-const GCAL_COLORID_MAP: Record<string, string> = {
-    '11': 'Deadlines',
-    '7':  'Call ou rdv pro',
-    '9':  'To do pro',
-    '1':  'Anniversaire',
-    '4':  'Maintenances',
-    '5':  'Facturation',
-    '3':  'Perso',
-    '2':  'Sport',
-};
-
-const TYPE_TO_COLORID: Record<string, string> = Object.fromEntries(
-    Object.entries(GCAL_COLORID_MAP).map(([k, v]) => [v, k])
-);
-
-const EVENT_TYPES = Object.keys(GCAL_CATEGORIES) as Array<keyof typeof GCAL_CATEGORIES>;
 
 const EventTypeBadge: React.FC<EventTypeBadgeProps> = React.memo(({ type, selected, onClick }) => {
     const cat = GCAL_CATEGORIES[type];
@@ -136,8 +121,8 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
     const updateGoogleEventMutation = useUpdateGoogleEvent();
     const deleteGoogleEventMutation = useDeleteGoogleEvent();
     const createInfomaniakEventMutation = useCreateInfomaniakEvent();
-    const updateInfomaniakEventMutation = useUpdateInfomaniakEvent();
     const deleteInfomaniakEventMutation = useDeleteInfomaniakEvent();
+    const { update: updateEverywhere } = useAgendaEvents();
     const queryClient = useQueryClient();
     const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
     const [googleConnectError, setGoogleConnectError] = useState<string | null>(null);
@@ -166,65 +151,21 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
         }
     }, [queryClient]);
 
-    // Helper to map Google events from API
-    const mapGoogleEvent = useCallback((e: any): CalendarEvent => {
-        let type: CalendarEvent['type'] = 'To do pro';
-        if (e.colorId && GCAL_COLORID_MAP[e.colorId]) {
-            type = GCAL_COLORID_MAP[e.colorId] as CalendarEvent['type'];
-        }
-        return {
-            id: `gcal-${e.googleEventId}`,
-            title: e.title,
-            date: e.date,
-            startTime: e.startTime,
-            duration: e.duration || 60,
-            type,
-            colorId: e.colorId,
-            description: e.description,
-            meetLink: e.meetLink,
-            source: 'google' as const,
-            googleEventId: e.googleEventId,
-            originalTimezone: e.originalTimezone,
-            originalDateTime: e.originalDateTime,
-        };
-    }, []);
-
-    const mapInfomaniakEvent = useCallback((e: any): CalendarEvent => {
-        let type: CalendarEvent['type'] = 'To do pro';
-        if (e.colorId && GCAL_COLORID_MAP[e.colorId]) {
-            type = GCAL_COLORID_MAP[e.colorId] as CalendarEvent['type'];
-        }
-        return {
-            id: `ical-${e.infomaniakEventId || e.id}`,
-            title: e.title,
-            date: e.date,
-            startTime: e.startTime,
-            duration: e.duration || 60,
-            type,
-            colorId: e.colorId,
-            description: e.description,
-            source: 'infomaniak' as const,
-            infomaniakEventId: e.infomaniakEventId || e.id,
-            originalTimezone: e.originalTimezone,
-            originalDateTime: e.originalDateTime,
-        };
-    }, []);
-
     // Compute external events from React Query data
     const externalEvents = useMemo(() => {
         const allEvents: CalendarEvent[] = [];
         
         // Add Google Calendar events
         if (gcalEvents.length > 0) {
-            allEvents.push(...gcalEvents.map(mapGoogleEvent));
+            allEvents.push(...gcalEvents.map(fromGoogle));
         }
         // Add Infomaniak Calendar events
         if (infomaniakEvents.length > 0) {
-            allEvents.push(...infomaniakEvents.map(mapInfomaniakEvent));
+            allEvents.push(...infomaniakEvents.map(fromInfomaniak));
         }
         
         return allEvents;
-    }, [gcalEvents, infomaniakEvents, mapGoogleEvent, mapInfomaniakEvent]);
+    }, [gcalEvents, infomaniakEvents]);
     
     // Calendar source visibility filters
     const [visibleSources, setVisibleSources] = useState<{ local: boolean, google: boolean, infomaniak: boolean }>({
@@ -239,27 +180,7 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
     const [maintenancesOverview, setMaintenancesOverview] = useState(false);
 
     // Merge local and external events for display (avoiding duplicates)
-    const allMergedEvents = useMemo(() => {
-        // Get IDs of local events that are synced to Google (have googleEventId)
-        const syncedGoogleIds = new Set(
-            localEvents
-                .filter(e => e.googleEventId)
-                .map(e => e.googleEventId)
-        );
-        
-        // Filter out external Google events that already exist locally
-        const filteredExternal = externalEvents.filter(e => {
-            if (e.source === 'google' && e.googleEventId) {
-                return !syncedGoogleIds.has(e.googleEventId);
-            }
-            if (e.source === 'infomaniak' && e.infomaniakEventId) {
-                return !localEvents.some((le) => le.infomaniakEventId === e.infomaniakEventId);
-            }
-            return true;
-        });
-        
-        return [...localEvents, ...filteredExternal];
-    }, [localEvents, externalEvents]);
+    const allMergedEvents = useMemo(() => mergeEvents(localEvents, externalEvents), [localEvents, externalEvents]);
 
     // Apply source + type visibility filter
     const events = useMemo(() => {
@@ -721,33 +642,8 @@ const AgendaInner: React.FC<AgendaProps> = ({ events: localEvents, onAddEvent, o
         }
 
         if (isEditing) {
-            onUpdateEvent(finalEvent);
-            
-            // Handle Google Calendar Update via React Query mutation
-            if (finalEvent.source === 'google' && finalEvent.googleEventId) {
-                updateGoogleEventMutation.mutate({
-                    googleEventId: finalEvent.googleEventId,
-                    event: {
-                        title: finalEvent.title,
-                        description: finalEvent.description,
-                        date: finalEvent.date,
-                        startTime: finalEvent.startTime,
-                        duration: finalEvent.duration || 60,
-                        colorId: TYPE_TO_COLORID[finalEvent.type] || '',
-                    },
-                });
-            } else if (finalEvent.source === 'infomaniak' && finalEvent.infomaniakEventId) {
-                updateInfomaniakEventMutation.mutate({
-                    infomaniakEventId: finalEvent.infomaniakEventId,
-                    event: {
-                        title: finalEvent.title,
-                        description: finalEvent.description,
-                        date: finalEvent.date,
-                        startTime: finalEvent.startTime,
-                        duration: finalEvent.duration || 60,
-                    },
-                });
-            }
+            // App, Google et Infomaniak à la fois, comme depuis l'accueil.
+            updateEverywhere({ ...finalEvent, allDay: finalEvent.allDay && finalEvent.startTime === '00:00' });
         } else {
             onAddEvent(finalEvent);
             

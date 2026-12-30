@@ -21,7 +21,8 @@ const NOTIFIED_KEY = 'marion_update_notified_version';
 interface UpdateCheckResponse {
     currentVersion: string;
     latestVersion: string;
-    updateAvailable: boolean;
+    /** Une version publiée plus récente que celle-ci (du code en avance sur GitHub ne compte pas). */
+    versionNewer?: boolean;
     releaseName?: string;
     releaseNotes?: string;
     htmlUrl?: string;
@@ -47,7 +48,7 @@ export function useUpdateChecker() {
                 if (!res.ok || cancelled) return;
                 const data: UpdateCheckResponse = await res.json();
 
-                if (!data.updateAvailable || !data.latestVersion) return;
+                if (!data.versionNewer || !data.latestVersion) return;
 
                 const alreadyNotified = localStorage.getItem(NOTIFIED_KEY);
                 if (alreadyNotified === data.latestVersion) return;
