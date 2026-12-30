@@ -74,6 +74,47 @@ set_aside() {
     mv "$1" "$to" && log "Ancienne version rangée : $1 -> $to"
 }
 
+# Vrai si l'app déjà installée est intacte et au moins aussi récente que celle-ci.
+installed_is_current() {
+    local other
+    other="$(cat "$1/Contents/Resources/build-id" 2>/dev/null)"
+    [ -n "$other" ] || return 1
+    [ "$(printf '%s\n%s\n' "$BUILD" "$other" | sort -V | tail -1)" = "$other" ] || return 1
+    codesign --verify --deep --strict "$1"
+}
+
+# Processus de l'app installée (lancée depuis Applications ou l'icône du Bureau).
+running_app() {
+    ps -axww -o pid=,command= | while read -r pid cmd; do
+        case "$cmd" in
+            "$1/Contents/MacOS/"*|"$HOME/Desktop/$TITLE.app/Contents/MacOS/"*) echo "$pid" ;;
+        esac
+    done
+}
+
+# On quitte l'ancienne app avant de la remplacer, sinon elle reste ouverte à l'écran.
+quit_running_app() {
+    local pid
+    for pid in $(running_app "$1"); do log "Fermeture de l'ancienne app ($pid)"; kill "$pid"; done
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        [ -z "$(running_app "$1")" ] && return 0
+        sleep 0.5
+    done
+    fail "L'ancienne version est encore ouverte. Quitte-la avec Cmd+Q, puis recommence."
+}
+
+# Un disque d'installation resté branché réinstallerait sa version à chaque ouverture.
+eject_installers() {
+    local v
+    for v in "${EONORA_VOLUMES_DIR:-/Volumes}/$TITLE"*; do
+        [ -d "$v/$TITLE.app" ] || continue
+        for _ in 1 2 3 4 5; do
+            hdiutil detach "$v" >/dev/null && { log "Disque d'installation éjecté : $v"; break; }
+            sleep 2
+        done
+    done
+}
+
 import_config() {
     local f
     for f in .env.local MARION-env.local env.local .env; do
@@ -141,8 +182,16 @@ Ouvre Réglages Système > Confidentialité et sécurité > Fichiers et dossiers
         *)
             [ -w "$APPS" ] || { APPS="$HOME/Applications"; mkdir -p "$APPS"; }
             local target="$APPS/$TITLE.app" tmp="$APPS/.$TITLE.installing" old
+            if installed_is_current "$target"; then
+                log "Déjà installée, version égale ou plus récente : $(cat "$target/Contents/Resources/build-id")"
+                if [ -z "${EONORA_NO_RELAUNCH:-}" ]; then
+                    if [ -n "$(running_app "$target")" ]; then open "http://127.0.0.1:$PORT"; else open -n "$target"; fi
+                fi
+                exit 20
+            fi
             rm -rf "$tmp"
             ditto --noqtn "$BUNDLE" "$tmp" || fail "Impossible de copier l'application dans Applications. Vérifie l'espace disque disponible."
+            quit_running_app "$target"
             for old in "$target" "$APPS/$NAME.app" "$HOME/Applications/$NAME.app"; do
                 [ -d "$old/Contents/Resources/app" ] && import_portal_files "$old/Contents/Resources/app"
                 set_aside "$old" "$(basename "$old")"
@@ -222,6 +271,7 @@ $data"
     local icon="$HOME/Desktop/$TITLE.app" previous="$HOME/Desktop/$NAME.app"
     if [ -L "$previous" ]; then rm -f "$previous"; else set_aside "$previous" "$NAME (Bureau).app"; fi
     if [ -L "$icon" ]; then ln -sfn "$BUNDLE" "$icon"; elif [ ! -e "$icon" ]; then ln -s "$BUNDLE" "$icon"; fi
+    eject_installers </dev/null >/dev/null &
     log "=== prepare OK"
 }
 
