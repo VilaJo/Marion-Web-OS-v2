@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Caprasimo&family=Fredoka:wght@400;500;600;700&family=Nunito:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Caprasimo&family=Montserrat:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Fredoka:wght@400;500;600;700&family=Nunito:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -613,7 +613,11 @@ html.maison .briefing-content h3{background:none;-webkit-text-fill-color:current
 html.maison .briefing-content :is(p,li){color:inherit}
 
 /* La feuille de facture garde l'aspect professionnel d'origine, comme le PDF. */
-html.maison #invoice-paper{--m-50:initial;--m-100:initial;--m-200:initial;--m-300:initial;--m-400:initial;--m-500:initial;--m-600:initial;--m-700:initial;--m-800:initial;--m-900:initial;--m-950:initial;--n-50:initial;--n-100:initial;--n-200:initial;--n-300:initial;--n-400:initial;--n-500:initial;--n-600:initial;--n-700:initial;--n-800:initial;--n-900:initial;--n-950:initial;--h-50:initial;--h-100:initial;--h-200:initial;--h-300:initial;--h-400:initial;--h-500:initial;--h-600:initial;--h-700:initial;--h-800:initial;--h-900:initial;--h-950:initial;--p-50:initial;--p-100:initial;--p-200:initial;--p-300:initial;--p-400:initial;--p-500:initial;--p-600:initial;--p-700:initial;--p-800:initial;--p-900:initial;--p-950:initial;--g-50:initial;--g-100:initial;--g-200:initial;--g-300:initial;--g-400:initial;--g-500:initial;--g-600:initial;--g-700:initial;--g-800:initial;--g-900:initial;--g-950:initial;--f-body:initial;--f-title:initial;font-family:Fredoka,Nunito,system-ui,sans-serif;color:#000}
+html.maison #invoice-paper{--m-50:initial;--m-100:initial;--m-200:initial;--m-300:initial;--m-400:initial;--m-500:initial;--m-600:initial;--m-700:initial;--m-800:initial;--m-900:initial;--m-950:initial;--n-50:initial;--n-100:initial;--n-200:initial;--n-300:initial;--n-400:initial;--n-500:initial;--n-600:initial;--n-700:initial;--n-800:initial;--n-900:initial;--n-950:initial;--h-50:initial;--h-100:initial;--h-200:initial;--h-300:initial;--h-400:initial;--h-500:initial;--h-600:initial;--h-700:initial;--h-800:initial;--h-900:initial;--h-950:initial;--p-50:initial;--p-100:initial;--p-200:initial;--p-300:initial;--p-400:initial;--p-500:initial;--p-600:initial;--p-700:initial;--p-800:initial;--p-900:initial;--p-950:initial;--g-50:initial;--g-100:initial;--g-200:initial;--g-300:initial;--g-400:initial;--g-500:initial;--g-600:initial;--g-700:initial;--g-800:initial;--g-900:initial;--g-950:initial;--f-body:initial;--f-title:initial;color:#000}
+/* Police d'origine de la facture, à l'écran comme dans le PDF, quel que soit le thème. */
+#invoice-paper#invoice-paper,#invoice-paper#invoice-paper :is(.font-sans,.font-mono){font-family:Raleway,sans-serif}
+#invoice-paper{font-weight:400}
+#invoice-paper#invoice-paper :is(h1,h2,h3,h4,h5,h6){font-family:Montserrat,sans-serif;letter-spacing:normal;color:inherit}
 html.maison :is(button,a).bg-slate-900{background-color:rgb(var(--m-500));color:#fff}
 html.maison :is(button,a).bg-slate-900:hover{background-color:rgb(var(--m-600));color:#fff}
 html.maison:not(.dark) .text-slate-300.dark\:text-slate-600,html.maison.dark .dark\:text-slate-600{color:rgb(var(--n-400))}

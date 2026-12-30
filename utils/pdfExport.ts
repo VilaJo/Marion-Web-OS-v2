@@ -61,6 +61,9 @@ export async function printHtmlAsPdf(
         setTimeout(done, 800);
     });
 
+    // Sans cette attente, l'impression peut partir avec une police de secours.
+    await Promise.race([printWindow.document.fonts?.ready, new Promise((r) => setTimeout(r, 4000))]);
+
     printWindow.focus();
     printWindow.print();
     const closeWindow = () => {
